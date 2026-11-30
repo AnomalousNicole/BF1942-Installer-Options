@@ -178,9 +178,12 @@ public sealed partial class MainWindow : Window
         };
     }
 
-    // Shows what is in the game folder, or why it can't
-    async Task OpenFolderAsync()
+    // Shows what is in the game folder, or why it can't. True when it ends with the offer of newer releases (which is
+    // then the message shown, so a caller doesn't replace it with its own).
+    async Task<bool> OpenFolderAsync()
     {
+        offered = null;
+        offerCheck++;
         GameFolder.Text = Game.Dir;
         ToolTipService.SetToolTip(GameFolder, Game.Dir);
         for (int i = 0; i < Game.FontNames.Length; i++)
@@ -206,7 +209,7 @@ public sealed partial class MainWindow : Window
         if (Game.Installed)
         {
             await ReloadAsync();
-            return;
+            return current != null && await OfferUpdateAsync();
         }
         current = null;
         UpdateControls();
@@ -225,6 +228,7 @@ public sealed partial class MainWindow : Window
             setUp.Click += SetUp_Click;
             Status.ActionButton = setUp;
         }
+        return false;
     }
 
     async void SetUp_Click(object sender, RoutedEventArgs e)
@@ -237,8 +241,7 @@ public sealed partial class MainWindow : Window
             try { Game.SaveFolder(); }
             catch (Exception ex) { Game.Log("Saving the game folder failed: " + ex.Message); }
             Status.IsOpen = false;
-            await OpenFolderAsync();
-            if (current != null) Show(InfoBarSeverity.Success, "Set up. Pick the fixes and extras you want and click Apply.");
+            if (!await OpenFolderAsync() && current != null) Show(InfoBarSeverity.Success, "Set up. Pick the fixes and extras you want and click Apply.");
         }
         catch (Exception ex)
         {
@@ -246,6 +249,86 @@ public sealed partial class MainWindow : Window
             closeWhenDone = false;
             Show(InfoBarSeverity.Error, "The game folder could not be set up: " + ex.Message +
                  " If an antivirus blocked it, add an exclusion for the game folder and click Browse to pick it again.");
+        }
+        SetBusy(false);
+    }
+
+    // The newer releases offered for the game folder open now (offeredDir), or null. offerCheck counts the checks, so
+    // a check that finishes after the player picked another folder (or the same one again) is dropped.
+    List<Game.FixUpdate>? offered;
+    string? offeredDir;
+    int offerCheck;
+
+    // A standalone copy with newer releases of the fixes than the game folder got when it was set up offers them.
+    // True when it shows the offer.
+    async Task<bool> OfferUpdateAsync()
+    {
+        offered = null;
+        int check = ++offerCheck;
+        string dir = Game.Dir;
+        List<Game.FixUpdate> updates;
+        try { updates = await Task.Run(Game.Updates); }
+        catch (Exception ex)
+        {
+            Game.Log("Checking for newer fixes failed: " + ex.Message);
+            return false;
+        }
+        // Another folder was opened meanwhile: this list belongs to the one before
+        if (check != offerCheck || !string.Equals(dir, Game.Dir, StringComparison.OrdinalIgnoreCase) || current == null) return false;
+        if (updates.Count == 0) return false;
+        offered = updates;
+        offeredDir = dir;
+        string list = string.Join(", ", updates.Select(u => u.Text));
+        bool programs = updates.Any(u => u.IsProgram);
+        Show(InfoBarSeverity.Informational, $"This download has newer releases: {list}. Update puts them in this game folder's " +
+             "Options folder, and in the game folder for a fix that is on now. Your settings files stay as they are." +
+             (programs ? " The Programs tab uses the newer installer from then on." : ""));
+        AddUpdateButton();
+        return true;
+    }
+
+    // Puts the Update button on the message shown now, while there is an offer for this game folder: also on the
+    // warnings Update gives (unapplied changes, the game running) and after Apply, so it can be clicked again
+    void AddUpdateButton()
+    {
+        if (offered == null || !string.Equals(offeredDir, Game.Dir, StringComparison.OrdinalIgnoreCase)) return;
+        var update = new Button { Content = "Update", Style = (Style)Application.Current.Resources["AccentButtonStyle"] };
+        update.Click += async (_, _) => await UpdateAsync();
+        Status.ActionButton = update;
+    }
+
+    async Task UpdateAsync()
+    {
+        if (busy || reading || checking || picking || current == null) return;
+        if (offered is not { } updates || !string.Equals(offeredDir, Game.Dir, StringComparison.OrdinalIgnoreCase)) return;
+        // Changes not applied yet would be lost when the switches are read again afterwards
+        if (!Wanted().SameAs(current))
+        {
+            Show(InfoBarSeverity.Warning, "Click Apply first, or set the options back, then click Update.");
+            AddUpdateButton();
+            return;
+        }
+        if (!GameClosed(thisFolderOnly: true))
+        {
+            AddUpdateButton();
+            return;
+        }
+        SetBusy(true);
+        try
+        {
+            await Task.Run(() => Game.Update(updates));
+            Status.IsOpen = false;
+            // Anything still newer (normally nothing) is offered again in place of the success message
+            if (!await OpenFolderAsync() && current != null)
+                Show(InfoBarSeverity.Success, "Updated: " + string.Join(", ", updates.Select(u => (u.IsProgram ? "the " + u.Name + " installer " : u.Name + " ") + u.To)) + ".");
+        }
+        catch (Exception ex)
+        {
+            Game.Log("Updating failed: " + ex);
+            closeWhenDone = false;
+            Show(InfoBarSeverity.Error, "The fixes could not be updated: " + ex.Message +
+                 " If an antivirus blocked it, add an exclusion for the game folder and click Update to try again.");
+            AddUpdateButton();
         }
         SetBusy(false);
     }
@@ -285,7 +368,12 @@ public sealed partial class MainWindow : Window
         }
         if (string.Equals(Game.FullPath(dir), Game.Dir, StringComparison.OrdinalIgnoreCase))
         {
-            if (Game.Installed) return;
+            // The same folder again: offers its newer releases again, if there are any (the message may be gone)
+            if (Game.Installed)
+            {
+                if (current != null) await OfferUpdateAsync();
+                return;
+            }
         }
         else if (!App.ClaimFolder(dir))
         {
@@ -297,8 +385,7 @@ public sealed partial class MainWindow : Window
         catch (Exception ex) { Game.Log("Saving the game folder failed: " + ex.Message); }
         Game.Log("Game folder: " + Game.Dir);
         Status.IsOpen = false;
-        await OpenFolderAsync();
-        if (current != null) Show(InfoBarSeverity.Success, "Showing the options for " + Game.Dir + ".");
+        if (!await OpenFolderAsync() && current != null) Show(InfoBarSeverity.Success, "Showing the options for " + Game.Dir + ".");
     }
 
     IntPtr WindowProc(IntPtr window, uint message, IntPtr wParam, IntPtr lParam, UIntPtr id, UIntPtr data)
@@ -957,7 +1044,7 @@ public sealed partial class MainWindow : Window
 
     void Show(InfoBarSeverity severity, string message)
     {
-        Status.ActionButton = null;   // only the Set up message has one, which OpenFolderAsync adds
+        Status.ActionButton = null;   // only the Set up and Update messages have one (OpenFolderAsync, AddUpdateButton)
         Status.Severity = severity;
         Status.Message = message;
         Status.Visibility = Visibility.Visible;
@@ -994,7 +1081,9 @@ public sealed partial class MainWindow : Window
             // The game folder's own files that Apply replaced or removed
             string[] kept = Game.BackedUp.Select(f => Path.GetFileName(f)).Distinct().ToArray();
             Show(InfoBarSeverity.Success, "Done. Your changes are in place for the next time you start the game." + (kept.Length == 0 ? ""
-                 : " The game folder's own " + string.Join(", ", kept) + (kept.Length == 1 ? " is" : " are") + " kept in Options\\Backup."));
+                 : " The game folder's own " + string.Join(", ", kept) + (kept.Length == 1 ? " is" : " are") + " kept in Options\\Backup.") +
+                 (offered != null ? " This download's newer releases are still there to update to." : ""));
+            AddUpdateButton();
         }
         catch (Exception ex)
         {

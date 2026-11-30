@@ -819,6 +819,230 @@ static partial class Game
         Log("Kept the game folder's own " + gameRel + " in " + LibOrig);
     }
 
+    // ---- Updating a game folder set up before (a standalone copy of the app) ----
+
+    // The fixes whose release versions.json names: its key, the name players see, and the library folder.
+    // Borderless1942's version is only in versions.json since standalone copies of 30 November 2026: a folder set up
+    // before has none, and then counts as older when its file differs (a standalone copy only ever brings the version
+    // its build had, which is never older than an earlier build's).
+    static readonly (string Key, string Name, string Folder, bool UnknownIsOlder)[] VersionedFixes =
+    {
+        ("VerBF42PP", "BF42++", LibBF42pp, false), ("VerDXVK", "DXVK", LibDXVK, false),
+        ("VerDgVoodoo2", "dgVoodoo2", LibDgV, false), ("VerBorderless1942", "Borderless1942", LibBL, true),
+    };
+
+    // The separate programs whose installers Update replaces: Punkbuster42 has no version, so it stays as it is
+    static readonly string[] UpdatedPrograms = { "datafield42", "richpresence" };
+
+    // Something this standalone copy brings a newer release of than the game folder's library has: a fix (Key is its
+    // versions.json key) or a separate program's installer (Key is its programs.json id). Versions without "v"; From
+    // is "" when the game folder's version isn't known or it has none. None: the game folder's library has no copy at
+    // all (a program's installer with an empty From has none too).
+    public record FixUpdate(string Key, string Name, string Folder, string From, string To, bool IsProgram, bool None = false)
+    {
+        public string Text => $"{(IsProgram ? $"the {Name} installer" : Name)} {To} " +
+            (From != "" ? $"(this game folder has {From})" : IsProgram || None ? "(this game folder has none)" : "(this game folder has an older one)");
+    }
+
+    static string BundledVersion(string key)
+    {
+        try
+        {
+            using JsonDocument doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(Bundled, "versions.json")));
+            if (doc.RootElement.TryGetProperty(key, out JsonElement e)) return e.GetString() ?? "";
+        }
+        catch { }
+        return "";
+    }
+
+    // A programs.json's entries, by id: the installer's file name and its version
+    static Dictionary<string, (string File, string Version)> ReadPrograms(string dir)
+    {
+        var list = new Dictionary<string, (string, string)>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            using JsonDocument doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(dir, "programs.json")));
+            foreach (JsonProperty p in doc.RootElement.EnumerateObject())
+                list[p.Name] = (p.Value.TryGetProperty("file", out JsonElement f) ? f.GetString() ?? "" : "",
+                                p.Value.TryGetProperty("version", out JsonElement v) ? v.GetString() ?? "" : "");
+        }
+        catch { }
+        return list;
+    }
+
+    // True when version To is higher than From. Unparsable versions never are; an empty From is older only when
+    // UnknownIsOlder.
+    static bool IsNewer(string to, string from, bool unknownIsOlder)
+    {
+        if (!System.Version.TryParse(to.TrimStart('v'), out var newer)) return false;
+        if (from == "") return unknownIsOlder;
+        return System.Version.TryParse(from.TrimStart('v'), out var older) && newer > older;
+    }
+
+    // Settings files in a fix's folder (dgVoodoo.conf, bf42++.ini): the player's copy in the game folder is never
+    // replaced, and the library's stays too - an installer's library can have its own settings in it
+    static bool IsSettingsFile(string name) =>
+        name.EndsWith(".conf", StringComparison.OrdinalIgnoreCase) || name.EndsWith(".ini", StringComparison.OrdinalIgnoreCase);
+
+    // A game folder set up with an earlier standalone copy keeps the fixes and installers it got then. These are the
+    // ones this copy has a newer release of: only when this one's version is higher than the folder's, so a folder
+    // from a newer copy or installer, or one whose versions can't be read (an installer that keeps them in its own
+    // state key), is never offered an older release. Only for a folder set up by a standalone copy, or by Setup of
+    // BF1942-Installer - both put versions.json in the library.
+    public static List<FixUpdate> Updates()
+    {
+        var list = new List<FixUpdate>();
+        if (!Standalone || !Installed || !File.Exists(L("versions.json"))) return list;
+        foreach (var (key, name, folder, unknownIsOlder) in VersionedFixes)
+        {
+            // Like Set up: Borderless1942 only runs on 64-bit Windows
+            if (folder == LibBL && !Environment.Is64BitOperatingSystem) continue;
+            string to = BundledVersion(key).TrimStart('v'), from = Version(key);
+            string source = Path.Combine(Bundled, folder);
+            if (!Directory.Exists(source) || !IsNewer(to, from, unknownIsOlder)) continue;
+            // The files themselves have to differ too
+            var files = Directory.GetFiles(source).Where(f => !IsSettingsFile(Path.GetFileName(f))).ToList();
+            bool differs = files.Any(f => !Same(f, L(Path.Combine(folder, Path.GetFileName(f)))));
+            // None: an older build left this fix out of the folder's library
+            bool none = !files.Any(f => File.Exists(L(Path.Combine(folder, Path.GetFileName(f)))));
+            if (differs) list.Add(new FixUpdate(key, name, folder, from, to, false, none));
+        }
+        var bundled = ReadPrograms(Path.Combine(Bundled, LibPrograms));
+        var here = ReadPrograms(L(LibPrograms));
+        foreach (string id in UpdatedPrograms)
+        {
+            if (!bundled.TryGetValue(id, out var b) || b.File == "" || !File.Exists(Path.Combine(Bundled, LibPrograms, b.File))) continue;
+            string name = Programs.First(p => p.Id == id).Name;
+            // A program this folder has no installer of is added (the build left it out then)
+            bool missing = !here.TryGetValue(id, out var h) || h.File == "" || !File.Exists(L(Path.Combine(LibPrograms, h.File)));
+            if (missing || IsNewer(b.Version, h.Version, false))
+                list.Add(new FixUpdate(id, name, LibPrograms, missing ? "" : h.Version.TrimStart('v'), b.Version.TrimStart('v'), true));
+        }
+        // VulkanCheck.exe (Check my graphics card) by the version in its file properties. Before 1.2 it had none, so a
+        // copy without one counts as older.
+        string check = Path.Combine(Bundled, VulkanCheckExe);
+        if (File.Exists(check) && FileVersion(check) is { } newCheck && newCheck > (FileVersion(L(VulkanCheckExe)) ?? new System.Version(0, 0, 0, 0)) &&
+            !Same(check, L(VulkanCheckExe)))
+        {
+            var oldCheck = FileVersion(L(VulkanCheckExe));
+            list.Add(new FixUpdate(VulkanCheckExe, "VulkanCheck", "", oldCheck is { } o && o > new System.Version(0, 0, 0, 0) ? $"{o.Major}.{o.Minor}" : "",
+                                   $"{newCheck.Major}.{newCheck.Minor}", false, oldCheck == null));
+        }
+        return list;
+    }
+
+    const string VulkanCheckExe = "VulkanCheck.exe";
+
+    // A program file's version from its properties (0.0 when it has none), or null when the file is missing
+    static System.Version? FileVersion(string path)
+    {
+        if (!File.Exists(path)) return null;
+        FileVersionInfo info = FileVersionInfo.GetVersionInfo(path);
+        return new System.Version(info.FileMajorPart, info.FileMinorPart, info.FileBuildPart, info.FilePrivatePart);
+    }
+
+    // Copies the newer releases to the game folder's library. A fix that is on gets its new files in the game folder
+    // too, so it stays on (it is found by comparing the game folder's files with the library's). Settings files are
+    // only copied where there are none. versions.json and Programs\programs.json in the library get the new versions.
+    // VulkanCheck.exe (Check my graphics card) is only in the library.
+    public static void Update(IEnumerable<FixUpdate> updates)
+    {
+        var versions = new Dictionary<string, string>();
+        try
+        {
+            using JsonDocument doc = JsonDocument.Parse(File.ReadAllText(L("versions.json")));
+            foreach (JsonProperty p in doc.RootElement.EnumerateObject()) versions[p.Name] = p.Value.GetString() ?? "";
+        }
+        catch { }
+        var programs = new List<FixUpdate>();
+        foreach (FixUpdate u in updates)
+        {
+            if (u.IsProgram) { programs.Add(u); continue; }
+            if (u.Key == VulkanCheckExe)
+            {
+                if (File.Exists(L(VulkanCheckExe))) File.SetAttributes(L(VulkanCheckExe), FileAttributes.Normal);
+                File.Copy(Path.Combine(Bundled, VulkanCheckExe), L(VulkanCheckExe), true);
+                Log($"Updated VulkanCheck.exe {(u.From == "" ? "(no version)" : u.From)} to {u.To} from {Bundled}");
+                continue;
+            }
+            Log($"Updating {u.Name} {(u.From == "" ? "(version unknown)" : u.From)} to {u.To} from {Bundled}");
+            Directory.CreateDirectory(L(u.Folder));
+            foreach (string f in Directory.GetFiles(Path.Combine(Bundled, u.Folder)))
+            {
+                string name = Path.GetFileName(f), libRel = Path.Combine(u.Folder, name);
+                if (IsSettingsFile(name))
+                {
+                    if (!File.Exists(L(libRel))) File.Copy(f, L(libRel));
+                    continue;
+                }
+                // The game folder's copy is the library's (the fix is on): it is replaced first, while it still
+                // matches, so it isn't kept in Backup as a file of the player's own
+                if (Same(G(name), L(libRel)))
+                {
+                    File.SetAttributes(G(name), FileAttributes.Normal);
+                    File.Copy(f, G(name), true);
+                    Log("Copied the new " + libRel + " to " + name);
+                }
+                if (File.Exists(L(libRel))) File.SetAttributes(L(libRel), FileAttributes.Normal);
+                File.Copy(f, L(libRel), true);
+            }
+            // Written after each fix, so a fix copied before a later one fails (an antivirus, a locked file) has its
+            // new version recorded
+            versions[u.Key] = BundledVersion(u.Key);
+            WriteJson(L("versions.json"), w => { foreach (var (k, v) in versions) w.WriteString(k, v); });
+        }
+        if (programs.Count > 0) UpdatePrograms(programs);
+    }
+
+    // The separate programs' new installers in Options\Programs, in place of their older ones, and programs.json with
+    // their files and versions (the other entries, such as Punkbuster42's, stay as they are)
+    static void UpdatePrograms(List<FixUpdate> updates)
+    {
+        string dir = L(LibPrograms), source = Path.Combine(Bundled, LibPrograms);
+        Directory.CreateDirectory(dir);
+        var here = ReadPrograms(dir);
+        var bundled = ReadPrograms(source);
+        foreach (FixUpdate u in updates)
+        {
+            var b = bundled[u.Key];
+            Log($"Updating the {u.Name} installer {(u.From == "" ? "(none)" : u.From)} to {u.To} from {Bundled}");
+            File.Copy(Path.Combine(source, b.File), Path.Combine(dir, b.File), true);
+            // The older installer goes, unless another entry uses the same file
+            if (here.TryGetValue(u.Key, out var h) && h.File != "" && !h.File.Equals(b.File, StringComparison.OrdinalIgnoreCase) &&
+                !here.Any(e => !e.Key.Equals(u.Key, StringComparison.OrdinalIgnoreCase) && e.Value.File.Equals(h.File, StringComparison.OrdinalIgnoreCase)))
+            {
+                string old = Path.Combine(dir, h.File);
+                if (File.Exists(old)) { File.SetAttributes(old, FileAttributes.Normal); File.Delete(old); Log("Removed the older " + h.File); }
+            }
+            here[u.Key] = b;
+        }
+        WriteJson(Path.Combine(dir, "programs.json"), w =>
+        {
+            foreach (var (id, e) in here)
+            {
+                w.WriteStartObject(id);
+                w.WriteString("file", e.File);
+                w.WriteString("version", e.Version);
+                w.WriteEndObject();
+            }
+        });
+        // The Programs tab finds the installers again
+        FindInstallers();
+    }
+
+    static void WriteJson(string path, Action<Utf8JsonWriter> body)
+    {
+        using var stream = new MemoryStream();
+        using (var w = new Utf8JsonWriter(stream, new JsonWriterOptions { Indented = true }))
+        {
+            w.WriteStartObject();
+            body(w);
+            w.WriteEndObject();
+        }
+        if (File.Exists(path)) File.SetAttributes(path, FileAttributes.Normal);
+        File.WriteAllBytes(path, stream.ToArray());
+    }
+
     // ---- CD key (the same rules as Setup: 22 characters, A-Z and 0-9) ----
 
     const string ErgcKey = @"SOFTWARE\Electronic Arts\EA GAMES\Battlefield 1942\ergc";
