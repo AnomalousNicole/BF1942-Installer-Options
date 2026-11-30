@@ -25,7 +25,7 @@ public sealed partial class MainWindow : Window
     bool picking;         // the folder picker is open (it disables the window; the window stays open until it closes)
     static string NoOriginal(string file) => "The game's own " + file + " is not in Options\\Originals, so this can't be switched here.";
     static string NotIncluded => Game.Standalone ? "Not included in this download." : "Not included in this installer.";
-    readonly string borderlessText, hiResText, sirenText, compatText;   // the hints, for an extra that is included
+    readonly string borderlessText, hiResText, sirenText, compatText, dxvk2Text;   // the hints, for an extra or fix that is included
     int tab;              // the tab shown: 0 Fixes and extras, 1 BF42++ settings, 2 Programs
     readonly Border[] plusCards;                                         // one per group, in BF42ppSettings.cs's order
     readonly Dictionary<string, object> plusControls = new();            // each setting's switch, list, text box or ColorList
@@ -159,6 +159,7 @@ public sealed partial class MainWindow : Window
         hiResText = HiResHint.Text;
         sirenText = SirenHint.Text;
         compatText = CompatHint.Text;
+        dxvk2Text = Dxvk2Hint.Text;
         if (Game.ServerShortcut != "")
             SkipHint.Text += $" The \"{Game.ServerShortcut}\" shortcut always skips them.";
         // No CD key card: SetColumns leaves it out, so the card above it takes up the rest of its column
@@ -195,12 +196,16 @@ public sealed partial class MainWindow : Window
         HiResHint.Text = Game.HiResAvailable ? hiResText : Game.HiResNoOriginal ? NoOriginal("menu.rfa") : NotIncluded;
         SirenHint.Text = Game.SirenAvailable ? sirenText : Game.SirenNoOriginal ? NoOriginal("Battle_of_Britain.rfa") : NotIncluded;
         CompatHint.Text = Game.CompatAvailable ? compatText : NotIncluded;
+        // A game folder set up by an older Setup or standalone copy has no DXVK 2.7.1 (a standalone copy's Update adds it)
+        Dxvk2Hint.Text = Game.Dxvk2Available ? dxvk2Text : NotIncluded;
         // The versions of the fixes in this folder's library
         DxvkTitle.Text = ("DXVK " + Game.Version("VerDXVK")).Trim();
+        Dxvk2Title.Text = Game.Version("VerDXVK2") is { Length: > 0 } v2 ? "DXVK " + v2 : "DXVK 2.7.1";
         DgVoodooTitle.Text = ("dgVoodoo2 " + Game.Version("VerDgVoodoo2")).Trim();
         BF42ppTitle.Text = ("BF42++ " + Game.Version("VerBF42PP")).Trim();
         // The radio buttons' content is a title and a description, so screen readers get the title as the name
         AutomationProperties.SetName(Dxvk, DxvkTitle.Text);
+        AutomationProperties.SetName(Dxvk2, Dxvk2Title.Text);
         AutomationProperties.SetName(DgVoodoo, DgVoodooTitle.Text);
         AutomationProperties.SetName(NoRenderer, "No graphics fix");
         Columns.Opacity = PlusColumns.Opacity = Game.Installed ? 1 : 0.5;
@@ -316,11 +321,12 @@ public sealed partial class MainWindow : Window
         SetBusy(true);
         try
         {
-            await Task.Run(() => Game.Update(updates));
+            bool keptDxvk2 = await Task.Run(() => Game.Update(updates));
             Status.IsOpen = false;
             // Anything still newer (normally nothing) is offered again in place of the success message
             if (!await OpenFolderAsync() && current != null)
-                Show(InfoBarSeverity.Success, "Updated: " + string.Join(", ", updates.Select(u => (u.IsProgram ? "the " + u.Name + " installer " : u.Name + " ") + u.To)) + ".");
+                Show(InfoBarSeverity.Success, "Updated: " + string.Join(", ", updates.Select(u => u.Label)) + "." +
+                     (keptDxvk2 ? $" The game keeps {Dxvk2Title.Text}: the graphics card check didn't say this PC can run {DxvkTitle.Text}. Check my graphics card checks again." : ""));
         }
         catch (Exception ex)
         {
@@ -643,11 +649,13 @@ public sealed partial class MainWindow : Window
 
         loading = true;
         Dxvk.IsChecked = current.Renderer == Renderer.DXVK;
+        Dxvk2.IsChecked = current.Renderer == Renderer.DXVK2;
+        Dxvk2.IsEnabled = Game.Dxvk2Available || current.Renderer == Renderer.DXVK2;
         DgVoodoo.IsChecked = current.Renderer == Renderer.DgVoodoo;
         NoRenderer.IsChecked = current.Renderer == Renderer.None;
         RendererNow.Text = current.Renderer switch
         {
-            Renderer.Unknown => "The graphics files in the game folder are neither DXVK nor dgVoodoo2. Pick one to replace them (they are kept in Options\\Backup).",
+            Renderer.Unknown => "The graphics files in the game folder are neither DXVK nor dgVoodoo2 from this installer. Pick one to replace them (they are kept in Options\\Backup).",
             Renderer.None => "No graphics fix is installed.",
             _ => "Installed now: " + Game.RendererName(current.Renderer) + ".",
         };
@@ -741,6 +749,7 @@ public sealed partial class MainWindow : Window
     {
         Settings w = current!.Clone();
         if (Dxvk.IsChecked == true) w.Renderer = Renderer.DXVK;
+        else if (Dxvk2.IsChecked == true) w.Renderer = Renderer.DXVK2;
         else if (DgVoodoo.IsChecked == true) w.Renderer = Renderer.DgVoodoo;
         else if (NoRenderer.IsChecked == true) w.Renderer = Renderer.None;
         w.BF42pp = BF42pp.IsOn;
@@ -1128,11 +1137,31 @@ public sealed partial class MainWindow : Window
 
         string details = result.details.Replace("\r\n", " ").Replace('\n', ' ');
         // Whether the recommended fix is the one installed now - not whether something else is waiting for Apply
+        // Exit code 10: DXVK 3.x can't run, but DXVK 2.7.1 can
         if (result.code == 0)
         {
             Dxvk.IsChecked = true;
-            Show(InfoBarSeverity.Success, "Your graphics card can run DXVK, the recommended graphics fix. " +
+            Show(InfoBarSeverity.Success, $"Your graphics card can run {DxvkTitle.Text}, the recommended graphics fix. " +
                  (current?.Renderer == Renderer.DXVK ? "It's already installed." : "Click Apply to use it."));
+        }
+        else if (result.code == Game.VulkanDxvk2Only && Game.Dxvk2Available)
+        {
+            Dxvk2.IsChecked = true;
+            Show(InfoBarSeverity.Informational, $"Your graphics card can't run {DxvkTitle.Text}, but it can run {Dxvk2Title.Text}. " +
+                 (current?.Renderer == Renderer.DXVK2 ? "It's already installed. " : "Click Apply to use it. ") + details);
+        }
+        else if (result.code == Game.VulkanDxvk2Only && Game.DxvkMajor == 2)
+        {
+            // A library from before DXVK 3.x: its DXVK is 2.7.1 (or another 2.x), which this card runs
+            Dxvk.IsChecked = true;
+            Show(InfoBarSeverity.Informational, $"Your graphics card can run DXVK 2.7.1, and {DxvkTitle.Text} in this game folder is that DXVK. " +
+                 (current?.Renderer == Renderer.DXVK ? "It's already installed. " : "Click Apply to use it. ") + details);
+        }
+        else if (result.code == Game.VulkanDxvk2Only)
+        {
+            DgVoodoo.IsChecked = true;
+            Show(InfoBarSeverity.Informational, $"Your graphics card can't run {DxvkTitle.Text}, only DXVK 2.7.1, which this game folder doesn't have, so use dgVoodoo2. " +
+                 (current?.Renderer == Renderer.DgVoodoo ? "It's already installed. " : "Click Apply to use it. ") + details);
         }
         else if (result.code == 1)
         {
@@ -1140,8 +1169,10 @@ public sealed partial class MainWindow : Window
             Show(InfoBarSeverity.Informational, "Your graphics card can't run DXVK, so use dgVoodoo2. " +
                  (current?.Renderer == Renderer.DgVoodoo ? "It's already installed. " : "Click Apply to use it. ") + details);
         }
+        else if (Game.Dxvk2Available)
+            Show(InfoBarSeverity.Warning, $"The check couldn't run, which is usually an antivirus blocking it. Pick {DxvkTitle.Text} for NVIDIA GTX 750/900, AMD RX 5000 or Intel Iris Xe and newer, {Dxvk2Title.Text} for AMD RX 400/500 or RX Vega, otherwise dgVoodoo2. " + details);
         else
-            Show(InfoBarSeverity.Warning, "The check couldn't run, which is usually an antivirus blocking it. Pick DXVK for most graphics cards from 2016 or later, otherwise dgVoodoo2. " + details);
+            Show(InfoBarSeverity.Warning, $"The check couldn't run, which is usually an antivirus blocking it. Pick {DxvkTitle.Text} if your graphics card runs it, otherwise dgVoodoo2. " + details);
         UpdateApply();
     }
 

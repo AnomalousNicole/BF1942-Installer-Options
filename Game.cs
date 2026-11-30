@@ -32,7 +32,8 @@ using Microsoft.Win32;
 
 namespace BF1942Options;
 
-enum Renderer { None, DXVK, DgVoodoo, Unknown }
+// DXVK is DXVK 3.x; DXVK2 is DXVK 2.7.1, for graphics cards that can run it but not 3.x
+enum Renderer { None, DXVK, DXVK2, DgVoodoo, Unknown }
 
 // What is on in the game folder, or what the player picked in the window
 sealed class Settings
@@ -114,6 +115,7 @@ static partial class Game
     const string LibBF42pp = "BF42++";
     const string LibAudio  = "DSOAL";
     const string LibDXVK   = "DXVK";
+    const string LibDXVK2  = "DXVK2";
     const string LibDgV    = "dgVoodoo2";
     const string LibBL     = "Borderless1942";
     const string LibCompat = "Compatibility Profile";
@@ -200,7 +202,9 @@ static partial class Game
     public static bool FontAvailable(int i) => File.Exists(FontFile(i));
     public static bool FontMissing => !File.Exists(G(FontRfa));
     public static string Art => Path.Combine(AppContext.BaseDirectory, "cover.bmp");
-    public static bool VulkanCheckAvailable => File.Exists(L("VulkanCheck.exe"));
+    public static bool VulkanCheckAvailable => VulkanCheckPath() != null;
+    // A library from an older Setup or standalone copy has no DXVK 2.7.1 (Update adds it)
+    public static bool Dxvk2Available => File.Exists(L(LibDXVK2 + @"\d3d8.dll"));
     public static string TroubleshootingPdf => G(@"manual\Battlefield 1942 Troubleshooting.pdf");
 
     // ---- Registry ----
@@ -234,6 +238,7 @@ static partial class Game
     public static string RendererName(Renderer r) => r switch
     {
         Renderer.DXVK => ("DXVK " + Version("VerDXVK")).Trim(),
+        Renderer.DXVK2 => Version("VerDXVK2") is { Length: > 0 } v2 ? "DXVK " + v2 : "DXVK 2.7.1",
         Renderer.DgVoodoo => ("dgVoodoo2 " + Version("VerDgVoodoo2")).Trim(),
         Renderer.None => "None (the game's own Direct3D)",
         _ => "Unknown",
@@ -355,6 +360,8 @@ static partial class Game
         // fix, so picking the fix again puts them all back.
         else if (Same(d3d8, L(LibDXVK + @"\d3d8.dll")))
             s.Renderer = Same(G("d3d9.dll"), L(LibDXVK + @"\d3d9.dll")) && HasConfig(LibDXVK, "dxvk.conf") ? Renderer.DXVK : Renderer.Unknown;
+        else if (Same(d3d8, L(LibDXVK2 + @"\d3d8.dll")))
+            s.Renderer = Same(G("d3d9.dll"), L(LibDXVK2 + @"\d3d9.dll")) && HasConfig(LibDXVK2, "dxvk.conf") ? Renderer.DXVK2 : Renderer.Unknown;
         else if (Same(d3d8, L(LibDgV + @"\D3D8.dll")))
             s.Renderer = HasConfig(LibDgV, "dgVoodoo.conf") ? Renderer.DgVoodoo : Renderer.Unknown;
         else s.Renderer = Renderer.Unknown;
@@ -446,8 +453,13 @@ static partial class Game
             // is picked again: only DXVK reads dxvk.conf and only dgVoodoo2 reads dgVoodoo.conf.
             foreach (string f in new[] { "d3d8.dll", "d3d9.dll" }) Remove(f);
             if (to.Renderer == Renderer.DXVK) CopyFolder(LibDXVK);
+            if (to.Renderer == Renderer.DXVK2) CopyFolder(LibDXVK2);
+            if (to.Renderer is Renderer.DXVK or Renderer.DXVK2) AddDxvkConfLines();
             if (to.Renderer == Renderer.DgVoodoo) CopyFolder(LibDgV);
             SetState("Renderer", RendererName(to.Renderer));
+            // For Setup: running it again keeps DXVK 2.7.1 only when the player picked it (here or with /RENDERER)
+            try { File.WriteAllText(L("RendererChoice.txt"), to.Renderer.ToString()); }
+            catch (Exception ex) { Log("Could not write RendererChoice.txt: " + ex.Message); }
         }
 
         if (to.BF42pp != from.BF42pp || to.Audio != from.Audio)
@@ -827,7 +839,7 @@ static partial class Game
     // its build had, which is never older than an earlier build's).
     static readonly (string Key, string Name, string Folder, bool UnknownIsOlder)[] VersionedFixes =
     {
-        ("VerBF42PP", "BF42++", LibBF42pp, false), ("VerDXVK", "DXVK", LibDXVK, false),
+        ("VerBF42PP", "BF42++", LibBF42pp, false), ("VerDXVK2", "DXVK", LibDXVK2, true), ("VerDXVK", "DXVK", LibDXVK, false),
         ("VerDgVoodoo2", "dgVoodoo2", LibDgV, false), ("VerBorderless1942", "Borderless1942", LibBL, true),
     };
 
@@ -840,9 +852,27 @@ static partial class Game
     // all (a program's installer with an empty From has none too).
     public record FixUpdate(string Key, string Name, string Folder, string From, string To, bool IsProgram, bool None = false)
     {
-        public string Text => $"{(IsProgram ? $"the {Name} installer" : Name)} {To} " +
+        // DXVK 2.7.1 is named apart from DXVK 3.x, which a folder from before may have 2.7.1 of
+        public string Label => IsProgram ? $"the {Name} installer {To}" : Key == "VerDXVK2" ? $"DXVK {To} for older graphics cards" : $"{Name} {To}";
+        public string Text => Label + " " +
             (From != "" ? $"(this game folder has {From})" : IsProgram || None ? "(this game folder has none)" : "(this game folder has an older one)");
     }
+
+    // A fix's version in the game folder's own versions.json, without "v" ("" when it has none). Update looks only
+    // there: the state key in the registry is shared by every folder an installer of this kind set up on the PC.
+    static string FolderVersion(string key)
+    {
+        try
+        {
+            using JsonDocument doc = JsonDocument.Parse(File.ReadAllText(L("versions.json")));
+            if (doc.RootElement.TryGetProperty(key, out JsonElement e)) return (e.GetString() ?? "").TrimStart('v');
+        }
+        catch { }
+        return "";
+    }
+
+    // The major version of the library's DXVK (2 in a library from before DXVK 3.x), 0 when it isn't known
+    public static int DxvkMajor => System.Version.TryParse(Version("VerDXVK"), out var v) ? v.Major : 0;
 
     static string BundledVersion(string key)
     {
@@ -897,14 +927,16 @@ static partial class Game
         {
             // Like Set up: Borderless1942 only runs on 64-bit Windows
             if (folder == LibBL && !Environment.Is64BitOperatingSystem) continue;
-            string to = BundledVersion(key).TrimStart('v'), from = Version(key);
+            string to = BundledVersion(key).TrimStart('v'), from = FolderVersion(key);
             string source = Path.Combine(Bundled, folder);
-            if (!Directory.Exists(source) || !IsNewer(to, from, unknownIsOlder)) continue;
+            if (!Directory.Exists(source)) continue;
             // The files themselves have to differ too
             var files = Directory.GetFiles(source).Where(f => !IsSettingsFile(Path.GetFileName(f))).ToList();
             bool differs = files.Any(f => !Same(f, L(Path.Combine(folder, Path.GetFileName(f)))));
-            // None: an older build left this fix out of the folder's library
+            // None: an older build left this fix out of the folder's library. A fix that counts an unknown version as
+            // older (DXVK 2.7.1, Borderless1942) is then added whatever version the folder names.
             bool none = !files.Any(f => File.Exists(L(Path.Combine(folder, Path.GetFileName(f)))));
+            if (!IsNewer(to, from, unknownIsOlder) && !(unknownIsOlder && none && to != "")) continue;
             if (differs) list.Add(new FixUpdate(key, name, folder, from, to, false, none));
         }
         var bundled = ReadPrograms(Path.Combine(Bundled, LibPrograms));
@@ -944,9 +976,11 @@ static partial class Game
     // Copies the newer releases to the game folder's library. A fix that is on gets its new files in the game folder
     // too, so it stays on (it is found by comparing the game folder's files with the library's). Settings files are
     // only copied where there are none. versions.json and Programs\programs.json in the library get the new versions.
-    // VulkanCheck.exe (Check my graphics card) is only in the library.
-    public static void Update(IEnumerable<FixUpdate> updates)
+    // VulkanCheck.exe (Check my graphics card) is only in the library. Returns true when the game folder kept DXVK
+    // 2.7.1 because the graphics card check didn't say this PC can run DXVK 3.x.
+    public static bool Update(IEnumerable<FixUpdate> updates)
     {
+        bool keptDxvk2 = false;
         var versions = new Dictionary<string, string>();
         try
         {
@@ -967,6 +1001,18 @@ static partial class Game
             }
             Log($"Updating {u.Name} {(u.From == "" ? "(version unknown)" : u.From)} to {u.To} from {Bundled}");
             Directory.CreateDirectory(L(u.Folder));
+            // A game folder that runs an older major version of DXVK (2.7.1) gets the new one (3.x) only when the
+            // graphics card check says this PC can run it: DXVK 3.x needs more of the graphics driver. Otherwise the
+            // game folder keeps its files, which are DXVK 2.7.1's in the DXVK2 folder (added before this one).
+            // Decided by d3d8.dll alone: without dxvk.conf, or with another d3d9.dll, the folder doesn't count as DXVK,
+            // but its d3d8.dll would still be replaced below.
+            bool keepGameFiles = u.Folder == LibDXVK && NewMajor(u.From, u.To) && Same(G("d3d8.dll"), L(LibDXVK + @"\d3d8.dll")) &&
+                                 !CanRunDxvk();
+            if (keepGameFiles)
+            {
+                keptDxvk2 = true;
+                Log($"Kept DXVK {u.From} in the game folder: the graphics card check doesn't say this PC can run DXVK {u.To}");
+            }
             foreach (string f in Directory.GetFiles(Path.Combine(Bundled, u.Folder)))
             {
                 string name = Path.GetFileName(f), libRel = Path.Combine(u.Folder, name);
@@ -977,7 +1023,7 @@ static partial class Game
                 }
                 // The game folder's copy is the library's (the fix is on): it is replaced first, while it still
                 // matches, so it isn't kept in Backup as a file of the player's own
-                if (Same(G(name), L(libRel)))
+                if (!keepGameFiles && Same(G(name), L(libRel)))
                 {
                     File.SetAttributes(G(name), FileAttributes.Normal);
                     File.Copy(f, G(name), true);
@@ -986,12 +1032,14 @@ static partial class Game
                 if (File.Exists(L(libRel))) File.SetAttributes(L(libRel), FileAttributes.Normal);
                 File.Copy(f, L(libRel), true);
             }
+            if (u.Folder is LibDXVK or LibDXVK2) AddDxvkConfLines();
             // Written after each fix, so a fix copied before a later one fails (an antivirus, a locked file) has its
             // new version recorded
             versions[u.Key] = BundledVersion(u.Key);
             WriteJson(L("versions.json"), w => { foreach (var (k, v) in versions) w.WriteString(k, v); });
         }
         if (programs.Count > 0) UpdatePrograms(programs);
+        return keptDxvk2;
     }
 
     // The separate programs' new installers in Options\Programs, in place of their older ones, and programs.json with
@@ -1104,15 +1152,77 @@ static partial class Game
 
     // ---- Graphics card check (the same helper Setup runs) ----
 
-    // Exit code 0 = DXVK supported, 1 = not supported, anything else = the check failed
+    // The game folder's VulkanCheck.exe, or a standalone copy's own when that one is newer (the game folder's may be
+    // from before DXVK 3.x); null when there is none
+    static string? VulkanCheckPath()
+    {
+        string here = L(VulkanCheckExe), own = Path.Combine(Bundled, VulkanCheckExe);
+        if (Standalone && File.Exists(own) && (!File.Exists(here) || FileVersion(own) > FileVersion(here))) return own;
+        return File.Exists(here) ? here : null;
+    }
+
+    // With --dxvk2 (VulkanCheck 1.4 and later): exit code 0 = DXVK 3.x runs, 10 = only DXVK 2.7.1 does, 1 = neither,
+    // anything else = the check failed (3 is what Windows gives a crashed program). An older VulkanCheck ignores the
+    // argument and only answers 0 or 1.
+    public const int VulkanDxvk2Only = 10;
+
+    // A check that hangs (a driver stuck creating its Vulkan instance, an antivirus holding the exe) is stopped after
+    // 30 seconds and counts as failed (-1), so Update and the window are never stuck behind it
     public static int RunVulkanCheck(out string details)
     {
-        var psi = new ProcessStartInfo(L("VulkanCheck.exe")) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true };
+        string exe = VulkanCheckPath() ?? L(VulkanCheckExe);
+        var psi = new ProcessStartInfo(exe, "--dxvk2") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true };
         using Process p = Process.Start(psi)!;
-        details = p.StandardOutput.ReadToEnd().Trim();
-        p.WaitForExit();
-        Log("VulkanCheck exit code " + p.ExitCode);
+        var output = p.StandardOutput.ReadToEndAsync();
+        if (!p.WaitForExit(30000))
+        {
+            try { p.Kill(true); } catch { }
+            details = "VulkanCheck.exe didn't finish within 30 seconds.";
+            Log($"VulkanCheck ({exe}) didn't finish within 30 seconds and was stopped");
+            return -1;
+        }
+        details = output.Wait(5000) ? output.Result.Trim() : "";
+        Log($"VulkanCheck ({exe}) exit code {p.ExitCode}");
         return p.ExitCode;
+    }
+
+    // Whether the graphics card check says this PC can run DXVK 3.x (false when it can't run or fails)
+    static bool CanRunDxvk()
+    {
+        try { return VulkanCheckPath() != null && RunVulkanCheck(out _) == 0; }
+        catch (Exception ex) { Log("VulkanCheck failed: " + ex.Message); return false; }
+    }
+
+    // True when version To has a higher major version than From (or From isn't known)
+    static bool NewMajor(string from, string to) =>
+        System.Version.TryParse(to.TrimStart('v'), out var t) &&
+        (!System.Version.TryParse(from.TrimStart('v'), out var f) || t.Major > f.Major);
+
+    // dxvk.conf in the game folder keeps the player's settings: Setup and Apply only copy it where there is none. An
+    // option a newer dxvk.conf sets is added at its end when the file doesn't name that option at all - not even in a
+    // comment, which may be the player's own choice. Nothing else in the file changes. Setup does the same.
+    static void AddDxvkConfLines()
+    {
+        string path = G("dxvk.conf");
+        if (!File.Exists(path)) return;
+        try
+        {
+            string text = File.ReadAllText(path, Encoding.Latin1);
+            if (text.Contains("enableDescriptorHeap", StringComparison.OrdinalIgnoreCase)) return;
+            string add = (text.Length > 0 && !text.EndsWith('\n') ? "\r\n" : "") + "\r\n" +
+                "# Descriptor heap (new binding model in DXVK 3.x).\r\n" +
+                "# Added to this file by BF1942 Options. Your other settings in it are unchanged.\r\n" +
+                "# DXVK 3.0 - 3.1.1 turned it on for AMD's Windows driver, which caused crashes\r\n" +
+                "# in games that worked on 2.7.1 (DXVK issue #5837). 3.2 turns it off on AMD's\r\n" +
+                "# Windows driver by default (\"Auto\"). Pinned to False here so a future default\r\n" +
+                "# change can't silently turn it back on. BF1942 isn't CPU-bound, so the speedup\r\n" +
+                "# it would bring doesn't matter. DXVK 2.7.1 ignores this line.\r\n" +
+                "dxvk.enableDescriptorHeap = False\r\n";
+            File.SetAttributes(path, File.GetAttributes(path) & ~FileAttributes.ReadOnly);
+            File.AppendAllText(path, add, Encoding.Latin1);
+            Log("Added dxvk.enableDescriptorHeap = False to dxvk.conf");
+        }
+        catch (Exception ex) { Log("Could not add dxvk.enableDescriptorHeap to dxvk.conf: " + ex.Message); }
     }
 
     // ---- Starting things as the signed-in user ----

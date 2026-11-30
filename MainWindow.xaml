@@ -154,13 +154,19 @@
                                 <RadioButton x:Name="Dxvk" GroupName="Renderer" Checked="Changed">
                                     <StackPanel>
                                         <TextBlock x:Name="DxvkTitle" Text="DXVK" Style="{StaticResource Setting}" />
-                                        <TextBlock Style="{StaticResource Hint}" Text="By doitsujin. Best for graphics cards with full Vulkan 1.3 support, which is most cards from 2016 or later." />
+                                        <TextBlock x:Name="DxvkHint" Style="{StaticResource Hint}" Text="By doitsujin. Best for NVIDIA GTX 750/900, AMD RX 5000 and Intel Iris Xe or newer, with up-to-date drivers." />
+                                    </StackPanel>
+                                </RadioButton>
+                                <RadioButton x:Name="Dxvk2" GroupName="Renderer" Checked="Changed">
+                                    <StackPanel>
+                                        <TextBlock x:Name="Dxvk2Title" Text="DXVK 2.7.1" Style="{StaticResource Setting}" />
+                                        <TextBlock x:Name="Dxvk2Hint" Style="{StaticResource Hint}" Text="Older DXVK, for AMD Radeon RX 400/500 and RX Vega." />
                                     </StackPanel>
                                 </RadioButton>
                                 <RadioButton x:Name="DgVoodoo" GroupName="Renderer" Checked="Changed">
                                     <StackPanel>
                                         <TextBlock x:Name="DgVoodooTitle" Text="dgVoodoo2" Style="{StaticResource Setting}" />
-                                        <TextBlock Style="{StaticResource Hint}" Text="By Dege. For older cards and AMD Radeon RX 400/500, or if DXVK gives you a black screen." />
+                                        <TextBlock Style="{StaticResource Hint}" Text="By Dege. For older cards, or if DXVK fails." />
                                     </StackPanel>
                                 </RadioButton>
                                 <RadioButton x:Name="NoRenderer" GroupName="Renderer" Checked="Changed">
