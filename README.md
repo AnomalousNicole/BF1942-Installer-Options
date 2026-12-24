@@ -6,11 +6,11 @@ This repository is the app's source. BF1942-Installer includes it as a git submo
 
 It also works **on its own**, with Battlefield 1942 folders that BF1942-Installer did not install: `build.ps1 -Standalone` in BF1942-Installer builds `BF1942-Options-Standalone.zip`, the app with every fix and extra it switches and the separate programs' installers for the **Programs** tab, which installs and removes them in any game folder. See [On its own](#on-its-own).
 
-![Battlefield 1942 Options, Fixes and extras tab: the graphics fix, game fixes, player name, CD key, extras and display options, with Play, Open game folder and the troubleshooting guide on the left](docs/screenshot.png)
+![Battlefield 1942 Options, Fixes and extras tab: the graphics fix, game fixes, player name, CD key, extras, display options and DirectPlay, with Play, Open game folder and the troubleshooting guide on the left](docs/screenshot.png)
 
 ![The BF42++ settings tab: HUD, chat and console, 3D map markers, controls, performance, and graphics and files, with the explanation of Smoother gameplay showing](docs/screenshot-bf42pp.png)
 
-![The Programs tab: the DirectX runtime, DirectPlay, Battlefield Rich Presence, the Visual C++ Redistributable, DataField42 and PunkBuster, each with what is installed now and its buttons](docs/screenshot-programs-installed.png)
+![The Programs tab: the DirectX runtime, Battlefield Rich Presence, the Visual C++ Redistributable, DataField42 and PunkBuster, each with what is installed now and its buttons](docs/screenshot-programs-installed.png)
 
 ---
 
@@ -63,7 +63,7 @@ The left side has **Play**, **Join** (when the installer has a server shortcut),
 
 `.\build.ps1 -Standalone` in BF1942-Installer writes `output\BF1942-Options-Standalone.zip`: the app, with an `options.json` that uses a state key of its own (`SOFTWARE\BF1942 Options`), and the library Setup would keep in the game folder in `Library` next to the exe. The app counts as standalone when `Library\BF42++` is there.
 
-![A standalone copy opened on a game folder without a library: the switches are off and the message at the bottom offers Set up](docs/screenshot-setup.png)
+![A standalone copy opened on a game folder without a library: everything but DirectPlay is greyed out and the message at the bottom offers Set up](docs/screenshot-setup.png)
 
 1. Players extract the zip anywhere and run `BF1942 Options.exe`. It opens the folder from the game's registry entry or the one it was extracted in, or they click **Browse...**.
 2. In a folder without an `Options` library, **Set up** copies `Library` to `Options` in the game folder. `Options\Originals` gets the folder's own `menu.rfa` and `Battle_of_Britain.rfa`, unless they are the modified ones already (then the library's originals are used, when the build had a game folder). The game itself doesn't change.
@@ -82,7 +82,7 @@ An extra that is on already in a folder with no original to go back to (for exam
 
 The third tab, **Programs**, has a card for each of the other things Setup's components page offers, with what is installed now and **Install** (or **Repair**, **Update**) and **Remove**. DataField42, Battlefield Rich Presence and PunkBuster can be installed and removed at any time, also when they weren't picked during install, in any game folder with a library: their installers are in its `Options\Programs`, which Setup installs and **Set up** copies (from a standalone copy's `Library\Programs`). Microsoft's runtimes (DirectX, Visual C++ and the .NET 8 Desktop Runtime that Battlefield Rich Presence needs) come with no copy of the app: it downloads each one from Microsoft when it installs it, so it is always the newest, the same downloads the BF1942-Installer build makes: DirectX June 2010 from download.microsoft.com, checked against its SHA-256; the newest Visual C++ Redistributable from aka.ms, which must have a valid Authenticode signature from Microsoft Corporation; and, when Battlefield Rich Presence is installed, the newest .NET 8 Desktop Runtime from Microsoft's release list, checked against the SHA-512 it gives. Each download goes in its own folder in `%TEMP%`, deleted afterwards. The library's `Programs` has a `programs.json` naming each installer's file and version. `Programs.cs` does what Setup and its uninstaller do (`installer\BF1942-Installer.iss` in BF1942-Installer), and logs it to `Options.log`:
 
-![The Programs tab of a standalone copy: the DirectX runtime, DirectPlay, Battlefield Rich Presence, the Visual C++ Redistributable, DataField42 and PunkBuster, each with what is installed now and its buttons](docs/screenshot-programs.png)
+![The Programs tab of a standalone copy: the DirectX runtime, Battlefield Rich Presence, the Visual C++ Redistributable, DataField42 and PunkBuster, each with what is installed now and its buttons](docs/screenshot-programs.png)
 
 | Program | Install | Remove |
 |---|---|---|
