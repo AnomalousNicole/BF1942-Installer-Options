@@ -24,8 +24,10 @@ public sealed partial class MainWindow : Window
     bool checking;        // the graphics card check runs: it picks a renderer when done, so no Apply meanwhile
     bool picking;         // the folder picker is open (it disables the window; the window stays open until it closes)
     static string NoOriginal(string file) => "The game's own " + file + " is not in Options\\Originals, so this can't be switched here.";
+    static string FilesMissing => "Its files are missing from the Options folder. An antivirus may have removed them." +
+                                  (Game.Standalone ? "" : " Running the installer again puts them back.");
     static string NotIncluded => Game.Standalone ? "Not included in this download." : "Not included in this installer.";
-    readonly string borderlessText, hiResText, sirenText, compatText, dxvk2Text;   // the hints, for an extra or fix that is included
+    readonly string borderlessText, hiResText, sirenText, compatText, dxvkText, dxvk2Text, dgVoodooText;   // the hints, for an extra or fix that is included
     int tab;              // the tab shown: 0 Fixes and extras, 1 BF42++ settings, 2 Programs
     readonly Border[] plusCards;                                         // one per group, in BF42ppSettings.cs's order
     readonly Dictionary<string, object> plusControls = new();            // each setting's switch, list, text box or ColorList
@@ -33,6 +35,11 @@ public sealed partial class MainWindow : Window
     readonly Border[] programCards;
     readonly Dictionary<string, (TextBlock Title, TextBlock Status, Button Install, Button Remove)> programControls = new();
     bool checkingPrograms;   // what is installed is being read
+    // The cards that need the game folder (all but DirectPlay's, a part of Windows). Each one's content is in a
+    // ContentControl, as a Border or a panel can't be turned off.
+    readonly (Border Card, ContentControl Content)[] folderCards;
+    bool folderReady;        // those cards are on
+    bool directPlayCanTurnOn;   // DirectPlay is off (or its state could not be read)
     const string FixesSubtitle = "Turn the fixes and extras on or off. Nothing changes until you click Apply. Close the game first.";
     const string ProgramsSubtitle = "The programs and Windows components the installer adds. Each button acts at once. Close the game first.";
     const string PlusSubtitle = "BF42++'s own settings, in bf42++.ini. Point at a setting's name to see what it does. Nothing changes until you click Apply.";
@@ -159,13 +166,24 @@ public sealed partial class MainWindow : Window
         hiResText = HiResHint.Text;
         sirenText = SirenHint.Text;
         compatText = CompatHint.Text;
+        dxvkText = DxvkHint.Text;
         dxvk2Text = Dxvk2Hint.Text;
+        dgVoodooText = DgVoodooHint.Text;
         if (Game.ServerShortcut != "")
             SkipHint.Text += $" The \"{Game.ServerShortcut}\" shortcut always skips them.";
         // No CD key card: SetColumns leaves it out, so the card above it takes up the rest of its column
         if (!Game.SerialAllowed) SerialCard.Visibility = Visibility.Collapsed;
         var (w, h, r) = Game.PrimaryDisplay();
         ScreenNow.Text = $"Your main screen: {w} x {h} at {r} Hz.";
+        folderCards = new[] { GraphicsCard, FixesCard, SerialCard, PlayerCard, ExtrasCard, DisplayCard }.Select(card =>
+        {
+            UIElement inside = card.Child;
+            card.Child = null;
+            var content = new ContentControl { IsTabStop = false, HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                                               VerticalContentAlignment = VerticalAlignment.Stretch, Content = inside };
+            card.Child = content;
+            return (card, content);
+        }).ToArray();
         plusCards = MakePlusCards();
         programCards = MakeProgramCards();
         ShowPage(0);
@@ -196,6 +214,10 @@ public sealed partial class MainWindow : Window
         HiResHint.Text = Game.HiResAvailable ? hiResText : Game.HiResNoOriginal ? NoOriginal("menu.rfa") : NotIncluded;
         SirenHint.Text = Game.SirenAvailable ? sirenText : Game.SirenNoOriginal ? NoOriginal("Battle_of_Britain.rfa") : NotIncluded;
         CompatHint.Text = Game.CompatAvailable ? compatText : NotIncluded;
+        // A library from before DXVK 3.x has an older DXVK, which isn't the latest
+        DxvkHint.Text = !Game.Installed || Game.DxvkAvailable
+            ? Game.DxvkMajor == 2 ? dxvkText.Replace("The latest DXVK, by", "By") : dxvkText : FilesMissing;
+        DgVoodooHint.Text = !Game.Installed || Game.DgVoodooAvailable ? dgVoodooText : FilesMissing;
         // A game folder set up by an older Setup or standalone copy has no DXVK 2.7.1 (a standalone copy's Update adds it)
         Dxvk2Hint.Text = Game.Dxvk2Available ? dxvk2Text : NotIncluded;
         // The versions of the fixes in this folder's library
@@ -208,7 +230,8 @@ public sealed partial class MainWindow : Window
         AutomationProperties.SetName(Dxvk2, Dxvk2Title.Text);
         AutomationProperties.SetName(DgVoodoo, DgVoodooTitle.Text);
         AutomationProperties.SetName(NoRenderer, "No graphics fix");
-        Columns.Opacity = PlusColumns.Opacity = Game.Installed ? 1 : 0.5;
+        PlusColumns.Opacity = Game.Installed ? 1 : 0.5;
+        foreach (var (card, _) in folderCards) card.Opacity = PlusColumns.Opacity;
         // DataField42 and PunkBuster go in this game folder
         _ = RefreshProgramsAsync();
         if (Game.Installed)
@@ -565,9 +588,9 @@ public sealed partial class MainWindow : Window
         columns = n;
         Border[][] layout = n switch
         {
-            1 => new[] { new[] { GraphicsCard, FixesCard, SerialCard, PlayerCard, ExtrasCard, DisplayCard } },
-            2 => new[] { new[] { GraphicsCard, FixesCard, SerialCard }, new[] { PlayerCard, ExtrasCard, DisplayCard } },
-            _ => new[] { new[] { GraphicsCard, FixesCard }, new[] { PlayerCard, SerialCard, ExtrasCard }, new[] { DisplayCard } },
+            1 => new[] { new[] { GraphicsCard, FixesCard, SerialCard, PlayerCard, ExtrasCard, DisplayCard, DirectPlayCard } },
+            2 => new[] { new[] { GraphicsCard, FixesCard, SerialCard }, new[] { PlayerCard, ExtrasCard, DisplayCard, DirectPlayCard } },
+            _ => new[] { new[] { GraphicsCard, FixesCard }, new[] { PlayerCard, SerialCard, ExtrasCard }, new[] { DisplayCard, DirectPlayCard } },
         };
         Arrange(Columns, new[] { LeftColumn, RightColumn, ThirdColumn }, layout);
         // BF42++'s cards: HUD, chat and console, 3D map markers | controls, performance, graphics and files
@@ -578,7 +601,7 @@ public sealed partial class MainWindow : Window
             2 => new[] { p[..3], p[3..] },
             _ => new[] { new[] { p[0], p[2] }, new[] { p[1], p[3] }, p[4..] },
         });
-        // The programs: runtimes and DirectPlay | DataField42, Rich Presence and PunkBuster, or two per column
+        // The programs: runtimes and DataField42 | Rich Presence and PunkBuster, or two per column
         Border[] g = programCards;
         if (g.Length > 0)
             Arrange(ProgramColumns, new[] { ProgramsLeft, ProgramsRight, ProgramsThird }, n switch
@@ -589,8 +612,10 @@ public sealed partial class MainWindow : Window
             });
     }
 
+    void DirectPlayOn_Click(object sender, RoutedEventArgs e) => ProgramAction(Game.DirectPlay, remove: false);
+
     // Puts each column's cards in its grid, and shows as many grids as there are columns
-    static void Arrange(Grid columnsGrid, Grid[] grids, Border[][] layout)
+    void Arrange(Grid columnsGrid, Grid[] grids, Border[][] layout)
     {
         foreach (Grid g in grids)
         {
@@ -610,7 +635,8 @@ public sealed partial class MainWindow : Window
                 grids[c].Children.Add(card);
             }
             int last = grids[c].RowDefinitions.Count - 1;
-            while (last > 0 && ((Border)grids[c].Children[last]).Visibility == Visibility.Collapsed) last--;
+            // The display card above the DirectPlay card stretches instead of it
+            while (last > 0 && (grids[c].Children[last] == DirectPlayCard || ((Border)grids[c].Children[last]).Visibility == Visibility.Collapsed)) last--;
             grids[c].RowDefinitions[last].Height = new GridLength(1, GridUnitType.Star);
         }
     }
@@ -649,9 +675,11 @@ public sealed partial class MainWindow : Window
 
         loading = true;
         Dxvk.IsChecked = current.Renderer == Renderer.DXVK;
+        Dxvk.IsEnabled = Game.DxvkAvailable || current.Renderer == Renderer.DXVK;
         Dxvk2.IsChecked = current.Renderer == Renderer.DXVK2;
         Dxvk2.IsEnabled = Game.Dxvk2Available || current.Renderer == Renderer.DXVK2;
         DgVoodoo.IsChecked = current.Renderer == Renderer.DgVoodoo;
+        DgVoodoo.IsEnabled = Game.DgVoodooAvailable || current.Renderer == Renderer.DgVoodoo;
         NoRenderer.IsChecked = current.Renderer == Renderer.None;
         RendererNow.Text = current.Renderer switch
         {
@@ -844,12 +872,12 @@ public sealed partial class MainWindow : Window
     }
 
     // A card per program (Game.Programs): its name and version, who made it and what it does, what is installed
-    // now, and Install (or Repair, Update, Turn on) and Remove. Shared runtimes have no Remove: other games and
+    // now, and Install (or Repair, Update) and Remove. DirectPlay's is on the Fixes and extras tab. Shared runtimes have no Remove: other games and
     // programs use them too.
     Border[] MakeProgramCards()
     {
         var cards = new List<Border>();
-        foreach (ProgramInfo p in Game.Programs)
+        foreach (ProgramInfo p in Game.Programs.Where(p => p != Game.DirectPlay))
         {
             var panel = new Grid { RowSpacing = 6 };
             panel.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -895,10 +923,17 @@ public sealed partial class MainWindow : Window
             for (int i = 0; i < checks.Length; i++)
             {
                 ProgramInfo p = Game.Programs[i];
-                var (title, status, install, remove) = programControls[p.Id];
                 ProgramState s;
                 try { s = await checks[i]; }
                 catch (Exception ex) { s = new ProgramState(false, "Could not be checked: " + ex.Message, false, "Install", false); }
+                // Its card is on the Fixes and extras tab
+                if (p == Game.DirectPlay)
+                {
+                    DirectPlayNow.Text = s.Text;
+                    directPlayCanTurnOn = s.CanInstall;
+                    continue;
+                }
+                var (title, status, install, remove) = programControls[p.Id];
                 // With the version of the installer this game folder's library or this copy has
                 title.Text = (p.Name.ToUpperInvariant() + " " + p.Version).Trim();
                 status.Text = s.Text;
@@ -920,7 +955,8 @@ public sealed partial class MainWindow : Window
         if (busy || checkingPrograms || !GameClosed(thisFolderOnly: false)) return;
         SetBusy(true);
         Game.RestartNeeded = false;
-        string doing = remove ? "Removing " : (string)programControls[p.Id].Install.Content switch { "Turn on" => "Turning on ", "Repair" => "Repairing ", "Update" => "Updating ", _ => "Installing " };
+        bool turnOn = p == Game.DirectPlay;   // part of Windows: turned on rather than installed
+        string doing = remove ? "Removing " : turnOn ? "Turning on " : (string)programControls[p.Id].Install.Content switch { "Repair" => "Repairing ", "Update" => "Updating ", _ => "Installing " };
         Show(InfoBarSeverity.Informational, p.Id == "richpresence" && !remove && Game.DownloadsDotNet8
             ? "Downloading the .NET 8 Desktop Runtime it needs from Microsoft, then " + doing.ToLowerInvariant() + p.Name + "... This can take a few minutes."
             : !remove && Game.Downloads(p)
@@ -931,14 +967,14 @@ public sealed partial class MainWindow : Window
         try
         {
             await Task.Run(() => { if (remove) Game.RemoveProgram(p); else Game.InstallProgram(p); });
-            Show(InfoBarSeverity.Success, p.Name + (remove ? " is removed." : " is installed.") +
+            Show(InfoBarSeverity.Success, p.Name + (remove ? " is removed." : turnOn ? " is turned on." : " is installed.") +
                  (Game.RestartNeeded ? " Restart Windows to finish." : ""));
         }
         catch (Exception ex)
         {
             Game.Log((remove ? "Removing " : "Installing ") + p.Name + " failed: " + ex);
             closeWhenDone = false;
-            Show(InfoBarSeverity.Error, p.Name + (remove ? " could not be removed: " : " could not be installed: ") + ex.Message);
+            Show(InfoBarSeverity.Error, p.Name + (remove ? " could not be removed: " : turnOn ? " could not be turned on: " : " could not be installed: ") + ex.Message);
         }
         SetBusy(false);
         await RefreshProgramsAsync();
@@ -1009,12 +1045,14 @@ public sealed partial class MainWindow : Window
     }
 
     // The options only while the game folder's state is known and nothing is being changed (IsEnabled, so the
-    // keyboard can't reach them either); Play and Join not while files are being changed. The programs don't
+    // keyboard can't reach them either); Play and Join not while files are being changed. The programs and DirectPlay don't
     // depend on the game folder's state.
     void UpdateControls()
     {
-        Options.IsEnabled = PlusOptions.IsEnabled = Game.Installed && current != null && !reading && !busy;
+        folderReady = PlusOptions.IsEnabled = Game.Installed && current != null && !reading && !busy;
+        foreach (var (_, content) in folderCards) content.IsEnabled = folderReady;
         ProgramOptions.IsEnabled = !reading && !busy && !picking && !checkingPrograms;
+        DirectPlayOn.IsEnabled = directPlayCanTurnOn && ProgramOptions.IsEnabled;   // only while DirectPlay is off
         PlayButton.IsEnabled = JoinButton.IsEnabled = Game.Installed && !busy;
         BrowseButton.IsEnabled = !busy && !reading && !picking;
         UpdateApply();
@@ -1023,7 +1061,7 @@ public sealed partial class MainWindow : Window
     void UpdateApply()
     {
         if (loading) return;
-        ApplyButton.IsEnabled = Options.IsEnabled && current != null && !checking && !Wanted().SameAs(current) && PlusProblem() == null;
+        ApplyButton.IsEnabled = folderReady && current != null && !checking && !Wanted().SameAs(current) && PlusProblem() == null;
         // The BF42++ tab says when BF42++ is switched off
         if (tab == 1) ShowPage(1);
     }
@@ -1136,6 +1174,20 @@ public sealed partial class MainWindow : Window
         checking = false;
 
         string details = result.details.Replace("\r\n", " ").Replace('\n', ' ');
+        // The fix the check picks, when its files are gone from the library: nothing to pick then
+        Renderer? pick = result.code switch
+        {
+            0 => Renderer.DXVK,
+            Game.VulkanDxvk2Only => Game.Dxvk2Available ? Renderer.DXVK2 : Game.DxvkMajor == 2 ? Renderer.DXVK : Renderer.DgVoodoo,
+            1 => Renderer.DgVoodoo,
+            _ => null,
+        };
+        if (pick is { } fix && !Game.RendererAvailable(fix))
+        {
+            Show(InfoBarSeverity.Warning, $"{Game.RendererName(fix)} is the graphics fix for your graphics card, but it can't be picked. {FilesMissing}");
+            UpdateApply();
+            return;
+        }
         // Whether the recommended fix is the one installed now - not whether something else is waiting for Apply
         // Exit code 10: DXVK 3.x can't run, but DXVK 2.7.1 can
         if (result.code == 0)

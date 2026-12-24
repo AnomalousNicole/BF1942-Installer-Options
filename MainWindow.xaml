@@ -132,7 +132,8 @@
         <ScrollViewer x:Name="Scroller" Grid.Row="1" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
             <!-- One page per tab, in the same place; the window is sized for the taller one (MainWindow.xaml.cs) -->
             <Grid x:Name="Pages">
-            <!-- Turned off as a whole (MainWindow.xaml.cs) while the game folder is read or changed; a panel can't be -->
+            <!-- Its cards, except DirectPlay's, are turned off (MainWindow.xaml.cs, folderCards) while the game folder is read
+                 or changed, or has nothing to switch -->
             <ContentControl x:Name="Options" IsTabStop="False" HorizontalContentAlignment="Stretch" VerticalAlignment="Top">
                 <Grid x:Name="Columns" ColumnSpacing="16" VerticalAlignment="Top">
                     <Grid.ColumnDefinitions>
@@ -154,7 +155,7 @@
                                 <RadioButton x:Name="Dxvk" GroupName="Renderer" Checked="Changed">
                                     <StackPanel>
                                         <TextBlock x:Name="DxvkTitle" Text="DXVK" Style="{StaticResource Setting}" />
-                                        <TextBlock x:Name="DxvkHint" Style="{StaticResource Hint}" Text="By doitsujin. Best for NVIDIA GTX 750/900, AMD RX 5000 and Intel Iris Xe or newer, with up-to-date drivers." />
+                                        <TextBlock x:Name="DxvkHint" Style="{StaticResource Hint}" Text="The latest DXVK, by doitsujin. Best for NVIDIA GTX 750/900, AMD RX 5000 and Intel Iris Xe or newer, with up-to-date drivers." />
                                     </StackPanel>
                                 </RadioButton>
                                 <RadioButton x:Name="Dxvk2" GroupName="Renderer" Checked="Changed">
@@ -166,7 +167,7 @@
                                 <RadioButton x:Name="DgVoodoo" GroupName="Renderer" Checked="Changed">
                                     <StackPanel>
                                         <TextBlock x:Name="DgVoodooTitle" Text="dgVoodoo2" Style="{StaticResource Setting}" />
-                                        <TextBlock Style="{StaticResource Hint}" Text="By Dege. For older cards, or if DXVK fails." />
+                                        <TextBlock x:Name="DgVoodooHint" Style="{StaticResource Hint}" Text="By Dege. For older cards, or if DXVK fails." />
                                     </StackPanel>
                                 </RadioButton>
                                 <RadioButton x:Name="NoRenderer" GroupName="Renderer" Checked="Changed">
@@ -310,7 +311,23 @@
                     </Grid>
 
                     <!-- Three columns only (MainWindow.xaml.cs) -->
-                    <Grid x:Name="ThirdColumn" Grid.Column="2" RowSpacing="16" Visibility="Collapsed" />
+                    <Grid x:Name="ThirdColumn" Grid.Column="2" RowSpacing="16" Visibility="Collapsed">
+                        <!-- Below the display card in any number of columns (SetColumns). Turn on is only enabled while DirectPlay is off -->
+                        <Border x:Name="DirectPlayCard" Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock Text="DIRECTPLAY" Style="{StaticResource CardTitle}" />
+                                <Grid ColumnSpacing="16">
+                                    <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock x:Name="DirectPlayNow" Text="Checking..." Style="{StaticResource Setting}" />
+                                        <TextBlock Style="{StaticResource Hint}" Text="The game needs this Windows feature to start." />
+                                    </StackPanel>
+                                    <Button x:Name="DirectPlayOn" Grid.Column="1" Content="Turn on" IsEnabled="False" AutomationProperties.Name="Turn on DirectPlay"
+                                            Style="{StaticResource AccentButtonStyle}" Click="DirectPlayOn_Click" />
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+                    </Grid>
                 </Grid>
             </ContentControl>
 

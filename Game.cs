@@ -203,8 +203,18 @@ static partial class Game
     public static bool FontMissing => !File.Exists(G(FontRfa));
     public static string Art => Path.Combine(AppContext.BaseDirectory, "cover.bmp");
     public static bool VulkanCheckAvailable => VulkanCheckPath() != null;
-    // A library from an older Setup or standalone copy has no DXVK 2.7.1 (Update adds it)
-    public static bool Dxvk2Available => File.Exists(L(LibDXVK2 + @"\d3d8.dll"));
+    // The DLLs of each graphics fix are in the library. A library from an older Setup or standalone copy has no DXVK
+    // 2.7.1 (Update adds it); the others are only missing when something, usually an antivirus, removed them.
+    public static bool DxvkAvailable => File.Exists(L(LibDXVK + @"\d3d8.dll")) && File.Exists(L(LibDXVK + @"\d3d9.dll"));
+    public static bool Dxvk2Available => File.Exists(L(LibDXVK2 + @"\d3d8.dll")) && File.Exists(L(LibDXVK2 + @"\d3d9.dll"));
+    public static bool DgVoodooAvailable => File.Exists(L(LibDgV + @"\D3D8.dll"));
+    public static bool RendererAvailable(Renderer r) => r switch
+    {
+        Renderer.DXVK => DxvkAvailable,
+        Renderer.DXVK2 => Dxvk2Available,
+        Renderer.DgVoodoo => DgVoodooAvailable,
+        _ => true,
+    };
     public static string TroubleshootingPdf => G(@"manual\Battlefield 1942 Troubleshooting.pdf");
 
     // ---- Registry ----
@@ -449,6 +459,9 @@ static partial class Game
         BackedUp.Clear();
         if (to.Renderer != from.Renderer && to.Renderer != Renderer.Unknown)
         {
+            // Before anything goes, so the game keeps the fix it has when the one picked can't be put in
+            if (!RendererAvailable(to.Renderer))
+                throw new FileNotFoundException(RendererName(to.Renderer) + "'s files are missing from the game folder's Options folder.");
             // Only the DLLs go (with None, nothing takes their place: the game uses its own Direct3D 8). dxvk.conf and dgVoodoo.conf stay, with the player's own settings, for when that fix
             // is picked again: only DXVK reads dxvk.conf and only dgVoodoo2 reads dgVoodoo.conf.
             foreach (string f in new[] { "d3d8.dll", "d3d9.dll" }) Remove(f);

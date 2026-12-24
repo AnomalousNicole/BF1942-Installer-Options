@@ -28,7 +28,7 @@ using Microsoft.Win32;
 
 namespace BF1942Options;
 
-// What the Programs tab shows for one program: whether it is there, a line about it, and what its buttons can do
+// What the Programs tab shows for one program: whether it is there, a line about it, and what its buttons can do.
 sealed record ProgramState(bool Installed, string Text, bool CanInstall, string InstallLabel, bool CanRemove);
 
 sealed class ProgramInfo
@@ -51,7 +51,9 @@ static partial class Game
         new ProgramInfo { Id = "vcredist", Name = "Visual C++ Redistributable (x86)", Credit = "Microsoft", Shared = true,
             Description = "The Visual C++ runtime BF42++ and the other fixes need." },
         new ProgramInfo { Id = "directplay", Name = "DirectPlay", Credit = "Microsoft", Shared = true, Installer = "",
-            Description = "The Windows feature the game uses for online and LAN games." },
+            // At start the game takes DirectX as 8.1 only when it can load dpnhpast.dll, which comes with DirectPlay. Its
+            // online and LAN play use Windows sockets.
+            Description = "The Windows feature the game needs to start." },
         new ProgramInfo { Id = "datafield42", Name = "DataField42", Credit = "Ahrkylien", Win64Only = true, NeedsGame = true,
             Description = "Downloads the maps and mods a server needs when you join it." },
         new ProgramInfo { Id = "richpresence", Name = "Battlefield Rich Presence", Credit = "Gametools Network", Win64Only = true,
@@ -59,6 +61,9 @@ static partial class Game
         new ProgramInfo { Id = "punkbuster42", Name = "PunkBuster", Credit = "Even Balance, installed by the BF1942 community's Punkbuster42", NeedsGame = true,
             Description = "The anti-cheat some servers require. Its own installer opens: follow it, then finish the PunkBuster Services window." },
     };
+
+    // On the Fixes and extras tab, not the Programs tab
+    public static readonly ProgramInfo DirectPlay = Programs.First(p => p.Id == "directplay");
 
     // The .NET 8 Desktop Runtime is installed with Battlefield Rich Presence, so it has no card of its own
     const string DotNet8Name = ".NET 8 Desktop Runtime (x64)";
@@ -183,7 +188,8 @@ static partial class Game
         return new ProgramState(true, $"Version {installed} is installed.", false, "Install", false);
     }
 
-    // Get-WindowsOptionalFeature says Enabled, Disabled or DisabledWithPayloadRemoved, in English on every Windows.
+    // Get-WindowsOptionalFeature says Enabled, Disabled or DisabledWithPayloadRemoved (or EnablePending until Windows
+    // restarts, when turning it on needs that), in English on every Windows.
     // It needs the 64-bit PowerShell on 64-bit Windows.
     static ProgramState CheckDirectPlay()
     {
@@ -201,6 +207,7 @@ static partial class Game
         return state switch
         {
             "Enabled" => new ProgramState(true, "Turned on.", false, "Turn on", false),
+            "EnablePending" => new ProgramState(true, "Turned on once Windows restarts.", false, "Turn on", false),
             "" => new ProgramState(false, "Its state could not be read. Turning it on is safe either way.", true, "Turn on", false),
             _ => new ProgramState(false, "Turned off.", true, "Turn on", false),
         };
