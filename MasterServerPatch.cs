@@ -59,8 +59,19 @@ static partial class Game
         if (!LibraryFound) return new PatchState(false, "Not checked: no game folder yet.", false);
         if (MasterServerSource() is not { } source) return new PatchState(false, "Its files are missing from Options.", false);
         List<string> missing = MasterServerMissing(source);
-        return missing.Count == 0 ? new PatchState(true, "Installed.", false)
-            : new PatchState(false, "Missing: " + Path.GetFileName(missing[0]) + (missing.Count > 1 ? $" and {missing.Count - 1} more." : "."), true);
+        if (missing.Count == 0) return new PatchState(true, "Installed.", false);
+        string text = "Missing: " + Path.GetFileName(missing[0]) + (missing.Count > 1 ? $" and {missing.Count - 1} more." : ".");
+        // DataField42 is installed here and BF1942.exe is the one it patched: Reinstall stays off until it is removed
+        return DataField42OwnsExe()
+            ? new PatchState(false, text + " Remove DataField42 to reinstall.", false)
+            : new PatchState(false, text, true);
+    }
+
+    // DataField42 is installed in this game folder, and the game's BF1942.exe has its patch
+    static bool DataField42OwnsExe()
+    {
+        string exe = G("BF1942.exe");
+        return DataField42Here && File.Exists(exe) && SwapDataField42Patch(File.ReadAllBytes(exe), add: false);
     }
 
     // Puts the files that are missing or different back. The game folder's own ones go in Backup first, as with Apply.
@@ -68,6 +79,8 @@ static partial class Game
     {
         BackedUp.Clear();
         string source = MasterServerSource() ?? throw new FileNotFoundException("the patch's files are missing from the game folder's Options folder.");
+        if (DataField42OwnsExe())
+            throw new InvalidOperationException("DataField42 has patched BF1942.exe. Remove DataField42 on the Programs tab first.");
         Log("Reinstalling the master server patch from " + source);
         foreach (string f in MasterServerMissing(source))
         {

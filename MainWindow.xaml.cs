@@ -174,8 +174,6 @@ public sealed partial class MainWindow : Window
         dgVoodooText = DgVoodooHint.Text;
         if (Game.ServerShortcut != "")
             SkipHint.Text += $" The \"{Game.ServerShortcut}\" shortcut always skips them.";
-        // No CD key card: SetColumns leaves it out, so the card above it takes up the rest of its column
-        if (!Game.SerialAllowed) SerialCard.Visibility = Visibility.Collapsed;
         var (w, h, r) = Game.PrimaryDisplay();
         ScreenNow.Text = $"Your main screen: {w} x {h} at {r} Hz.";
         folderCards = new[] { GraphicsCard, FixesCard, SerialCard, PlayerCard, ExtrasCard, DisplayCard }.Select(card =>
@@ -652,11 +650,13 @@ public sealed partial class MainWindow : Window
         bool serial = Game.HasValidSerial();
         bool shared = !serial && Game.HasPublicSerial();
         SerialNow.Text = serial ? "A valid CD key is registered." : shared ? "The CD key is a public one, shared online." : "No valid CD key was found.";
+        // An installer built not to generate CD keys still shows the card, with Generate off
         SerialHint.Text = serial
             ? "Nothing to do: the game uses it."
+            : !Game.SerialAllowed ? "This installer doesn't generate keys. Use your own."
             : shared ? "Servers often ban those, and BF42++ swaps it every launch. Generate a random key."
             : "Battlefield 1942 needs one to play online. Generate a random key.";
-        GenerateSerial.IsEnabled = !serial;
+        GenerateSerial.IsEnabled = !serial && Game.SerialAllowed;
     }
 
     async Task ReloadAsync()
