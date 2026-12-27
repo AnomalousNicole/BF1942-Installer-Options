@@ -216,6 +216,7 @@ static partial class Game
         _ => true,
     };
     public static string TroubleshootingPdf => G(@"manual\Battlefield 1942 Troubleshooting.pdf");
+    public static string OptionsGuidePdf => G(@"manual\Battlefield 1942 Options.pdf");   // what this app does, tab by tab
 
     // ---- Registry ----
 

@@ -212,6 +212,7 @@ public sealed partial class MainWindow : Window
         for (int i = 0; i < Game.FontNames.Length; i++)
             ((ComboBoxItem)FontSize.Items[i]).IsEnabled = Game.FontAvailable(i);
         Guide.Visibility = File.Exists(Game.TroubleshootingPdf) ? Visibility.Visible : Visibility.Collapsed;
+        OptionsGuide.Visibility = File.Exists(Game.OptionsGuidePdf) ? Visibility.Visible : Visibility.Collapsed;
         CheckGraphics.IsEnabled = Game.VulkanCheckAvailable;
         BorderlessHint.Text = Game.BorderlessAvailable ? borderlessText
             : Environment.Is64BitOperatingSystem ? NotIncluded : "Only available on 64-bit Windows.";
@@ -1318,6 +1319,7 @@ public sealed partial class MainWindow : Window
     }
 
     void Guide_Click(object sender, RoutedEventArgs e) => Run(() => Game.OpenAsUser(Game.TroubleshootingPdf));
+    void OptionsGuide_Click(object sender, RoutedEventArgs e) => Run(() => Game.OpenAsUser(Game.OptionsGuidePdf));
     void OpenFolder_Click(object sender, RoutedEventArgs e) => Run(() => Game.OpenAsUser(Game.Dir));
     void Discord_Click(object sender, RoutedEventArgs e) => Run(() => Game.OpenAsUser(Game.DiscordUrl));
     void Play_Click(object sender, RoutedEventArgs e) { if (!busy && GameClosed(thisFolderOnly: false)) Run(() => Game.Play(current?.SkipIntro ?? Game.ReadSkipIntro(), "")); }
