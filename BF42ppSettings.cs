@@ -1,4 +1,4 @@
-// BF42++'s own settings, which the BF42++ settings tab shows: their names, defaults and ranges, and how they are
+// BF42++'s own settings, which the BF42++ Settings tab shows: their names, defaults and ranges, and how they are
 // read from and saved to bf42++.ini in the game folder. The names, defaults and ranges are BF42++'s own
 // (src/settings.h in github.com/Casqade/bf42plusplus); the labels and explanations are written for players.
 //

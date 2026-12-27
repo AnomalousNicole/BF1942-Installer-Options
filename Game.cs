@@ -1087,7 +1087,7 @@ static partial class Game
                 w.WriteEndObject();
             }
         });
-        // The Programs tab finds the installers again
+        // The Programs/Extras tab finds the installers again
         FindInstallers();
     }
 

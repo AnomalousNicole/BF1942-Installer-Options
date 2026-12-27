@@ -117,9 +117,9 @@
             <TextBlock Text="BATTLEFIELD 1942 OPTIONS" FontFamily="{StaticResource StencilFont}" FontWeight="Bold" FontSize="28"
                        CharacterSpacing="80" Foreground="{StaticResource KhakiBrush}" VerticalAlignment="Center" />
             <SelectorBar x:Name="Tabs" Grid.Column="1" VerticalAlignment="Center" SelectionChanged="Tabs_SelectionChanged">
-                <SelectorBarItem x:Name="FixesTab" Text="Fixes and extras" IsSelected="True" />
-                <SelectorBarItem x:Name="PlusTab" Text="BF42++ settings" />
-                <SelectorBarItem x:Name="ProgramsTab" Text="Programs" />
+                <SelectorBarItem x:Name="FixesTab" Text="Fixes" IsSelected="True" />
+                <SelectorBarItem x:Name="ProgramsTab" Text="Programs/Extras" />
+                <SelectorBarItem x:Name="PlusTab" Text="BF42++ Settings" />
             </SelectorBar>
             <TextBlock x:Name="Subtitle" Grid.Row="2" Grid.ColumnSpan="2" Foreground="{StaticResource HintBrush}" TextWrapping="Wrap" />
         </Grid>
@@ -141,7 +141,7 @@
                         <ColumnDefinition />
                     </Grid.ColumnDefinitions>
 
-                    <!-- Two columns: graphics fix, game fixes, CD key, master server patch | player name, extras, display -->
+                    <!-- Where SetColumns puts the cards: in two columns graphics fix, master server patch, DirectPlay | game fixes, display -->
                     <Grid x:Name="LeftColumn" RowSpacing="16">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
@@ -191,7 +191,7 @@
                                     <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                                     <StackPanel>
                                         <TextBlock x:Name="BF42ppTitle" Text="BF42++" Style="{StaticResource Setting}" />
-                                        <TextBlock Style="{StaticResource Hint}" Text="By uuuzbf, Casqade and sila-skandia. Bug fixes and improvements. Its own settings are on the BF42++ settings tab." />
+                                        <TextBlock Style="{StaticResource Hint}" Text="By uuuzbf, Casqade and sila-skandia. Bug fixes and improvements. Its own settings are on the BF42++ Settings tab." />
                                     </StackPanel>
                                     <ToggleSwitch x:Name="BF42pp" AutomationProperties.Name="BF42++" Grid.Column="1" Style="{StaticResource Switch}" Toggled="Changed" />
                                 </Grid>
@@ -206,23 +206,6 @@
                             </StackPanel>
                         </Border>
 
-                        <!-- CD key: only offered when none is registered -->
-                        <Border x:Name="SerialCard" Grid.Row="2" Style="{StaticResource Card}">
-                            <Grid ColumnSpacing="16" VerticalAlignment="Top">
-                                <Grid.RowDefinitions>
-                                    <RowDefinition Height="Auto" />
-                                    <RowDefinition Height="Auto" />
-                                </Grid.RowDefinitions>
-                                <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                                <TextBlock Text="CD KEY" Style="{StaticResource CardTitle}" />
-                                <StackPanel Grid.Row="1" VerticalAlignment="Center">
-                                    <TextBlock x:Name="SerialNow" Style="{StaticResource Setting}" />
-                                    <TextBlock x:Name="SerialHint" Style="{StaticResource Hint}" />
-                                </StackPanel>
-                                <Button x:Name="GenerateSerial" Grid.Row="1" Grid.Column="1" Content="Generate" AutomationProperties.Name="Generate a CD key"
-                                        VerticalAlignment="Center" Click="GenerateSerial_Click" />
-                            </Grid>
-                        </Border>
                     </Grid>
 
                     <Grid x:Name="RightColumn" Grid.Column="1" RowSpacing="16">
@@ -231,42 +214,6 @@
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="*" />
                         </Grid.RowDefinitions>
-
-                        <!-- Changed at once by its button, like the CD key and the resolution, not by Apply -->
-                        <Border x:Name="PlayerCard" Style="{StaticResource Card}">
-                            <StackPanel Spacing="6">
-                                <TextBlock Text="PLAYER NAME" Style="{StaticResource CardTitle}" />
-                                <Grid ColumnSpacing="12">
-                                    <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                                    <TextBox x:Name="PlayerName" AutomationProperties.Name="Player name" MaxLength="32"
-                                             TextChanged="PlayerName_TextChanged" KeyDown="PlayerName_KeyDown" />
-                                    <Button x:Name="UseName" Grid.Column="1" Content="Use this name" Click="UseName_Click" />
-                                </Grid>
-                                <TextBlock x:Name="PlayerHint" Style="{StaticResource Hint}" />
-                            </StackPanel>
-                        </Border>
-
-                        <Border x:Name="ExtrasCard" Grid.Row="1" Style="{StaticResource Card}">
-                            <StackPanel Spacing="10">
-                                <TextBlock Text="EXTRAS" Style="{StaticResource CardTitle}" />
-                                <Grid ColumnSpacing="16">
-                                    <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                                    <StackPanel>
-                                        <TextBlock Text="Battle of Britain - disable siren" Style="{StaticResource Setting}" />
-                                        <TextBlock x:Name="SirenHint" Style="{StaticResource Hint}" Text="By Nicole @ MoonGamers. Removes the air raid siren from Battle of Britain." />
-                                    </StackPanel>
-                                    <ToggleSwitch x:Name="NoSiren" AutomationProperties.Name="Battle of Britain - disable siren" Grid.Column="1" Style="{StaticResource Switch}" Toggled="Changed" />
-                                </Grid>
-                                <Grid ColumnSpacing="16">
-                                    <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                                    <StackPanel>
-                                        <TextBlock Text="Compatibility Profile" Style="{StaticResource Setting}" />
-                                        <TextBlock x:Name="CompatHint" Style="{StaticResource Hint}" Text="By PCGamingWiki. Windows compatibility fixes. Only turn this on if the game crashes without it." />
-                                    </StackPanel>
-                                    <ToggleSwitch x:Name="Compat" AutomationProperties.Name="Compatibility Profile" Grid.Column="1" Style="{StaticResource Switch}" Toggled="Changed" />
-                                </Grid>
-                            </StackPanel>
-                        </Border>
 
                         <Border x:Name="DisplayCard" Grid.Row="2" Style="{StaticResource Card}">
                             <Grid RowSpacing="10">
@@ -314,7 +261,7 @@
                     <!-- Three columns only (MainWindow.xaml.cs) -->
                     <Grid x:Name="ThirdColumn" Grid.Column="2" RowSpacing="16" Visibility="Collapsed">
                         <!-- Reinstall acts at once, and is only enabled while a file of the patch is missing or different
-                             (MasterServerPatch.cs). SetColumns puts the card below the CD key. -->
+                             (MasterServerPatch.cs). SetColumns puts the card below the graphics fix. -->
                         <Border x:Name="MasterServerCard" Style="{StaticResource Card}">
                             <StackPanel>
                                 <TextBlock Text="MASTER SERVER PATCH" Style="{StaticResource CardTitle}" />
@@ -330,7 +277,7 @@
                                 </Grid>
                             </StackPanel>
                         </Border>
-                        <!-- Below the display card in any number of columns (SetColumns). Turn on is only enabled while DirectPlay is off -->
+                        <!-- Turn on is only enabled while DirectPlay is off -->
                         <Border x:Name="DirectPlayCard" Style="{StaticResource Card}">
                             <StackPanel>
                                 <TextBlock Text="DIRECTPLAY" Style="{StaticResource CardTitle}" />
@@ -351,7 +298,7 @@
 
             <!-- BF42++'s own settings in bf42++.ini. MainWindow.xaml.cs makes a card per group from the list in
                  BF42ppSettings.cs, each setting's label with a tooltip that says what it does, and shares the cards
-                 out over as many columns as the other tab has. -->
+                 out over as many columns as the other tabs have. -->
             <ContentControl x:Name="PlusOptions" IsTabStop="False" HorizontalContentAlignment="Stretch" VerticalAlignment="Top" Visibility="Collapsed">
                 <Grid x:Name="PlusColumns" ColumnSpacing="16" VerticalAlignment="Top">
                     <Grid x:Name="PlusLeft" RowSpacing="16" />
@@ -360,11 +307,66 @@
                 </Grid>
             </ContentControl>
 
-            <!-- A standalone copy only: the programs and Windows components the installer adds, a card each with
-                 Install and Remove (MainWindow.xaml.cs, Programs.cs) -->
+            <!-- The extras, the player name and the CD key (cards that need the game folder, like those on the Fixes tab),
+                 then the programs and Windows components the installer adds, a card each with Install and Remove
+                 (MainWindow.xaml.cs, Programs.cs). SetColumns shares them out over the columns. -->
             <ContentControl x:Name="ProgramOptions" IsTabStop="False" HorizontalContentAlignment="Stretch" VerticalAlignment="Top" Visibility="Collapsed">
                 <Grid x:Name="ProgramColumns" ColumnSpacing="16" VerticalAlignment="Top">
-                    <Grid x:Name="ProgramsLeft" RowSpacing="16" />
+                    <Grid x:Name="ProgramsLeft" RowSpacing="16">
+                        <!-- Changed at once by its button, like the CD key and the resolution, not by Apply -->
+                        <Border x:Name="PlayerCard" Style="{StaticResource Card}">
+                            <StackPanel Spacing="6">
+                                <TextBlock Text="PLAYER NAME" Style="{StaticResource CardTitle}" />
+                                <Grid ColumnSpacing="12">
+                                    <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                    <TextBox x:Name="PlayerName" AutomationProperties.Name="Player name" MaxLength="32"
+                                             TextChanged="PlayerName_TextChanged" KeyDown="PlayerName_KeyDown" />
+                                    <Button x:Name="UseName" Grid.Column="1" Content="Use this name" Click="UseName_Click" />
+                                </Grid>
+                                <TextBlock x:Name="PlayerHint" Style="{StaticResource Hint}" />
+                            </StackPanel>
+                        </Border>
+
+                        <!-- CD key: changed at once by Generate, which is only enabled while no valid key is registered -->
+                        <Border x:Name="SerialCard" Style="{StaticResource Card}">
+                            <Grid ColumnSpacing="16" VerticalAlignment="Top">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+                                <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                <TextBlock Text="CD KEY" Style="{StaticResource CardTitle}" />
+                                <StackPanel Grid.Row="1" VerticalAlignment="Center">
+                                    <TextBlock x:Name="SerialNow" Style="{StaticResource Setting}" />
+                                    <TextBlock x:Name="SerialHint" Style="{StaticResource Hint}" />
+                                </StackPanel>
+                                <Button x:Name="GenerateSerial" Grid.Row="1" Grid.Column="1" Content="Generate" AutomationProperties.Name="Generate a CD key"
+                                        VerticalAlignment="Center" Click="GenerateSerial_Click" />
+                            </Grid>
+                        </Border>
+
+                        <Border x:Name="ExtrasCard" Style="{StaticResource Card}">
+                            <StackPanel Spacing="10">
+                                <TextBlock Text="EXTRAS" Style="{StaticResource CardTitle}" />
+                                <Grid ColumnSpacing="16">
+                                    <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                    <StackPanel>
+                                        <TextBlock Text="Battle of Britain - disable siren" Style="{StaticResource Setting}" />
+                                        <TextBlock x:Name="SirenHint" Style="{StaticResource Hint}" Text="By Nicole @ MoonGamers. Removes the air raid siren from Battle of Britain." />
+                                    </StackPanel>
+                                    <ToggleSwitch x:Name="NoSiren" AutomationProperties.Name="Battle of Britain - disable siren" Grid.Column="1" Style="{StaticResource Switch}" Toggled="Changed" />
+                                </Grid>
+                                <Grid ColumnSpacing="16">
+                                    <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                    <StackPanel>
+                                        <TextBlock Text="Compatibility Profile" Style="{StaticResource Setting}" />
+                                        <TextBlock x:Name="CompatHint" Style="{StaticResource Hint}" Text="By PCGamingWiki. Windows compatibility fixes. Only turn this on if the game crashes without it." />
+                                    </StackPanel>
+                                    <ToggleSwitch x:Name="Compat" AutomationProperties.Name="Compatibility Profile" Grid.Column="1" Style="{StaticResource Switch}" Toggled="Changed" />
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+                    </Grid>
                     <Grid x:Name="ProgramsRight" Grid.Column="1" RowSpacing="16" />
                     <Grid x:Name="ProgramsThird" Grid.Column="2" RowSpacing="16" />
                 </Grid>
@@ -380,7 +382,7 @@
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <TextBlock x:Name="FooterNote" Style="{StaticResource Hint}" VerticalAlignment="Center" Margin="0,0,16,0"
-                       Text="DataField42, Battlefield Rich Presence and PunkBuster are separate programs: add or remove them on the Programs tab." />
+                       Text="DataField42, Battlefield Rich Presence and PunkBuster are separate programs: add or remove them on the Programs/Extras tab." />
             <!-- Messages take the note's place next to Apply and Close, so they don't push the cards up -->
             <InfoBar x:Name="Status" IsOpen="False" Visibility="Collapsed" Margin="0,0,16,0" VerticalAlignment="Center" Closed="Status_Closed" />
             <Button x:Name="ApplyButton" Grid.Column="1" Content="Apply" Style="{StaticResource AccentButtonStyle}" MinWidth="110" Click="Apply_Click" />

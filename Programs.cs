@@ -28,7 +28,7 @@ using Microsoft.Win32;
 
 namespace BF1942Options;
 
-// What the Programs tab shows for one program: whether it is there, a line about it, and what its buttons can do.
+// What the Programs/Extras tab shows for one program: whether it is there, a line about it, and what its buttons can do.
 sealed record ProgramState(bool Installed, string Text, bool CanInstall, string InstallLabel, bool CanRemove);
 
 sealed class ProgramInfo
@@ -62,7 +62,7 @@ static partial class Game
             Description = "The anti-cheat some servers require. Its own installer opens: follow it, then finish the PunkBuster Services window." },
     };
 
-    // On the Fixes and extras tab, not the Programs tab
+    // On the Fixes tab, not the Programs/Extras tab
     public static readonly ProgramInfo DirectPlay = Programs.First(p => p.Id == "directplay");
 
     // The .NET 8 Desktop Runtime is installed with Battlefield Rich Presence, so it has no card of its own

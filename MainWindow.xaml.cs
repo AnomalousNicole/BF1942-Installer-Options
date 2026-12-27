@@ -28,11 +28,14 @@ public sealed partial class MainWindow : Window
                                   (Game.Standalone ? "" : " Running the installer again puts them back.");
     static string NotIncluded => Game.Standalone ? "Not included in this download." : "Not included in this installer.";
     readonly string borderlessText, hiResText, sirenText, compatText, dxvkText, dxvk2Text, dgVoodooText;   // the hints, for an extra or fix that is included
-    int tab;              // the tab shown: 0 Fixes and extras, 1 BF42++ settings, 2 Programs
+    int tab;              // the tab shown: FixesPage, ProgramsPage or PlusPage
+    const int FixesPage = 0, ProgramsPage = 1, PlusPage = 2;   // in the tabs' order
     readonly Border[] plusCards;                                         // one per group, in BF42ppSettings.cs's order
     readonly Dictionary<string, object> plusControls = new();            // each setting's switch, list, text box or ColorList
-    // The Programs tab (Programs.cs), one card per program
+    // The Programs/Extras tab (Programs.cs), one card per program, each one's content in a ContentControl (as for
+    // folderCards), so the programs can be turned off without the player name, CD key and extras on the same tab
     readonly Border[] programCards;
+    readonly List<ContentControl> programContents = new();
     readonly Dictionary<string, (TextBlock Title, TextBlock Status, Button Install, Button Remove)> programControls = new();
     bool checkingPrograms;   // what is installed is being read
     // The cards that need the game folder (all but DirectPlay's, a part of Windows, and the master server patch's, which
@@ -43,10 +46,10 @@ public sealed partial class MainWindow : Window
     bool masterServerCanReinstall;   // a file of the master server patch is missing or different
     int masterServerCheck;   // counts the checks, so one that finishes after another folder was opened is dropped
     bool directPlayCanTurnOn;   // DirectPlay is off (or its state could not be read)
-    const string FixesSubtitle = "Turn the fixes and extras on or off. Nothing changes until you click Apply. Close the game first.";
-    const string ProgramsSubtitle = "The programs and Windows components the installer adds. Each button acts at once. Close the game first.";
+    const string FixesSubtitle = "Turn the fixes on or off. Nothing changes until you click Apply. Close the game first.";
+    const string ProgramsSubtitle = "The extras change when you click Apply. Every other button acts at once. Close the game first.";
     const string PlusSubtitle = "BF42++'s own settings, in bf42++.ini. Point at a setting's name to see what it does. Nothing changes until you click Apply.";
-    const string PlusOffSubtitle = "BF42++ is off on the Fixes and extras tab: these settings only work while it is on. Nothing changes until you click Apply.";
+    const string PlusOffSubtitle = "BF42++ is off on the Fixes tab: these settings only work while it is on. Nothing changes until you click Apply.";
     // The title and the tabs next to each other from this width of the options area, in effective pixels
     const double TabsBesideTitle = 800;
 
@@ -147,10 +150,10 @@ public sealed partial class MainWindow : Window
                 FooterNote.Visibility = Visibility.Collapsed;
             }
             else if (programs.Length == 1)
-                FooterNote.Text = programs[0] + " is a separate program: add or remove it on the Programs tab.";
+                FooterNote.Text = programs[0] + " is a separate program: add or remove it on the Programs/Extras tab.";
             else
                 FooterNote.Text = string.Join(", ", programs[..^1]) + " and " + programs[^1] +
-                                  " are separate programs: add or remove them on the Programs tab.";
+                                  " are separate programs: add or remove them on the Programs/Extras tab.";
         }
         AppWindow.Closing += (_, args) =>
         {
@@ -187,7 +190,7 @@ public sealed partial class MainWindow : Window
         }).ToArray();
         plusCards = MakePlusCards();
         programCards = MakeProgramCards();
-        ShowPage(0);
+        ShowPage(FixesPage);
         columns = 0;
         SetColumns(2);
 
@@ -314,7 +317,7 @@ public sealed partial class MainWindow : Window
         bool programs = updates.Any(u => u.IsProgram);
         Show(InfoBarSeverity.Informational, $"This download has newer releases: {list}. Update puts them in this game folder's " +
              "Options folder, and in the game folder for a fix that is on now. Your settings files stay as they are." +
-             (programs ? " The Programs tab uses the newer installer from then on." : ""));
+             (programs ? " The Programs/Extras tab uses the newer installer from then on." : ""));
         AddUpdateButton();
         return true;
     }
@@ -584,17 +587,18 @@ public sealed partial class MainWindow : Window
         Tabs.HorizontalAlignment = beside ? HorizontalAlignment.Right : HorizontalAlignment.Left;
     }
 
-    // Shares the cards out over the columns, in the order they are read in. A hidden card (the CD key) is left
-    // out, and the last card in each column takes up the rest of it.
+    // Shares the cards out over the columns, in the order they are read in. A hidden card is left out, and the last
+    // card in each column takes up the rest of it.
     void SetColumns(int n)
     {
         if (n == columns) return;
         columns = n;
+        // The Fixes tab: graphics fix, master server patch, DirectPlay | game fixes, display
         Border[][] layout = n switch
         {
-            1 => new[] { new[] { GraphicsCard, FixesCard, SerialCard, MasterServerCard, PlayerCard, ExtrasCard, DisplayCard, DirectPlayCard } },
-            2 => new[] { new[] { GraphicsCard, FixesCard, SerialCard, MasterServerCard }, new[] { PlayerCard, ExtrasCard, DisplayCard, DirectPlayCard } },
-            _ => new[] { new[] { GraphicsCard, FixesCard }, new[] { PlayerCard, SerialCard, MasterServerCard, ExtrasCard }, new[] { DisplayCard, DirectPlayCard } },
+            1 => new[] { new[] { GraphicsCard, FixesCard, MasterServerCard, DisplayCard, DirectPlayCard } },
+            2 => new[] { new[] { GraphicsCard, MasterServerCard, DirectPlayCard }, new[] { FixesCard, DisplayCard } },
+            _ => new[] { new[] { GraphicsCard, MasterServerCard }, new[] { FixesCard, DirectPlayCard }, new[] { DisplayCard } },
         };
         Arrange(Columns, new[] { LeftColumn, RightColumn, ThirdColumn }, layout);
         // BF42++'s cards: HUD, chat and console, 3D map markers | controls, performance, graphics and files
@@ -605,15 +609,15 @@ public sealed partial class MainWindow : Window
             2 => new[] { p[..3], p[3..] },
             _ => new[] { new[] { p[0], p[2] }, new[] { p[1], p[3] }, p[4..] },
         });
-        // The programs: runtimes and DataField42 | Rich Presence and PunkBuster, or two per column
-        Border[] g = programCards;
-        if (g.Length > 0)
-            Arrange(ProgramColumns, new[] { ProgramsLeft, ProgramsRight, ProgramsThird }, n switch
-            {
-                1 => new[] { g },
-                2 => new[] { g[..3], g[3..] },
-                _ => new[] { g[..2], g[2..4], g[4..] },
-            });
+        // The Programs/Extras tab: player name, CD key, extras, then the programs (runtimes, DataField42, Rich Presence,
+        // PunkBuster) - after the Fixes tab, which takes these cards out of its columns first
+        Border[] e = { PlayerCard, SerialCard, ExtrasCard }, g = programCards;
+        Arrange(ProgramColumns, new[] { ProgramsLeft, ProgramsRight, ProgramsThird }, n switch
+        {
+            1 => new[] { e.Concat(g).ToArray() },
+            2 => new[] { e.Concat(g.Take(1)).ToArray(), g[1..] },
+            _ => new[] { e, g[..3], g[3..] },
+        });
     }
 
     void DirectPlayOn_Click(object sender, RoutedEventArgs e) => ProgramAction(Game.DirectPlay, remove: false);
@@ -878,7 +882,7 @@ public sealed partial class MainWindow : Window
     }
 
     // A card per program (Game.Programs): its name and version, who made it and what it does, what is installed
-    // now, and Install (or Repair, Update) and Remove. DirectPlay's is on the Fixes and extras tab. Shared runtimes have no Remove: other games and
+    // now, and Install (or Repair, Update) and Remove. DirectPlay's is on the Fixes tab. Shared runtimes have no Remove: other games and
     // programs use them too.
     Border[] MakeProgramCards()
     {
@@ -911,7 +915,10 @@ public sealed partial class MainWindow : Window
             Grid.SetRow(buttons, 1);
             panel.Children.Add(buttons);
             programControls[p.Id] = (title, status, install, remove);
-            cards.Add(new Border { Style = (Style)Application.Current.Resources["Card"], Child = panel });
+            var content = new ContentControl { IsTabStop = false, HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                                               VerticalContentAlignment = VerticalAlignment.Stretch, Content = panel };
+            programContents.Add(content);
+            cards.Add(new Border { Style = (Style)Application.Current.Resources["Card"], Child = content });
         }
         return cards.ToArray();
     }
@@ -932,7 +939,7 @@ public sealed partial class MainWindow : Window
                 ProgramState s;
                 try { s = await checks[i]; }
                 catch (Exception ex) { s = new ProgramState(false, "Could not be checked: " + ex.Message, false, "Install", false); }
-                // Its card is on the Fixes and extras tab
+                // Its card is on the Fixes tab
                 if (p == Game.DirectPlay)
                 {
                     DirectPlayNow.Text = s.Text;
@@ -1043,15 +1050,15 @@ public sealed partial class MainWindow : Window
     void Tabs_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
     {
         if (plusControls.Count == 0) return;   // the first tab is selected while the window is made
-        tab = sender.SelectedItem == PlusTab ? 1 : sender.SelectedItem == ProgramsTab ? 2 : 0;
+        tab = sender.SelectedItem == PlusTab ? PlusPage : sender.SelectedItem == ProgramsTab ? ProgramsPage : FixesPage;
         ShowPage(tab);
         // In case this tab needs more room than the others at this display scale
         KeepAllInView();
     }
 
     // The tabs' pages and their columns, in the tabs' order
-    ContentControl[] PageViews => new[] { Options, PlusOptions, ProgramOptions };
-    Grid[] PageColumns => new[] { Columns, PlusColumns, ProgramColumns };
+    ContentControl[] PageViews => new[] { Options, ProgramOptions, PlusOptions };
+    Grid[] PageColumns => new[] { Columns, ProgramColumns, PlusColumns };
     IEnumerable<int> TabsShown => new[] { 0, 1, 2 };
 
     // Shows a tab's page and says what it is for. FitToContent and CorrectHeight also show the others for a
@@ -1059,7 +1066,7 @@ public sealed partial class MainWindow : Window
     void ShowPage(int page)
     {
         for (int i = 0; i < PageViews.Length; i++) PageViews[i].Visibility = i == page ? Visibility.Visible : Visibility.Collapsed;
-        Subtitle.Text = page == 0 ? FixesSubtitle : page == 2 ? ProgramsSubtitle : BF42pp.IsOn || current == null ? PlusSubtitle : PlusOffSubtitle;
+        Subtitle.Text = page == FixesPage ? FixesSubtitle : page == ProgramsPage ? ProgramsSubtitle : BF42pp.IsOn || current == null ? PlusSubtitle : PlusOffSubtitle;
     }
 
     // Every tab's cards as tall as the tallest tab needs at this width, so the last card in each column reaches
@@ -1111,9 +1118,10 @@ public sealed partial class MainWindow : Window
     {
         folderReady = PlusOptions.IsEnabled = Game.Installed && current != null && !reading && !busy;
         foreach (var (_, content) in folderCards) content.IsEnabled = folderReady;
-        ProgramOptions.IsEnabled = !reading && !busy && !picking && !checkingPrograms;
+        bool programsReady = !reading && !busy && !picking && !checkingPrograms;
+        foreach (ContentControl content in programContents) content.IsEnabled = programsReady;
         MasterServerReinstall.IsEnabled = masterServerCanReinstall && !reading && !busy && !picking;
-        DirectPlayOn.IsEnabled = directPlayCanTurnOn && ProgramOptions.IsEnabled;   // only while DirectPlay is off
+        DirectPlayOn.IsEnabled = directPlayCanTurnOn && programsReady;   // only while DirectPlay is off
         PlayButton.IsEnabled = JoinButton.IsEnabled = Game.Installed && !busy;
         BrowseButton.IsEnabled = !busy && !reading && !picking;
         UpdateApply();
@@ -1124,7 +1132,7 @@ public sealed partial class MainWindow : Window
         if (loading) return;
         ApplyButton.IsEnabled = folderReady && current != null && !checking && !Wanted().SameAs(current) && PlusProblem() == null;
         // The BF42++ tab says when BF42++ is switched off
-        if (tab == 1) ShowPage(1);
+        if (tab == PlusPage) ShowPage(PlusPage);
     }
 
     void SetBusy(bool on)

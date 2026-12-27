@@ -1,4 +1,4 @@
-// The buddy colours on the BF42++ settings tab (a PlusKind.Colors setting): a swatch per colour, in the order BF42++
+// The buddy colours on the BF42++ Settings tab (a PlusKind.Colors setting): a swatch per colour, in the order BF42++
 // hands them out when ADD BUDDY is clicked again and again, and + to add one from a palette or any colour from a
 // colour picker. Clicking a swatch moves it or takes it out. Players see the colours and their order instead of
 // having to type colour names.

@@ -1,6 +1,6 @@
 // The master server patch: BF1942.exe and a few files in Mods that make the game's server list work again, through
 // master.bf1942.org (EA's game used GameSpy's master server, which closed in 2014). Setup always installs it; the card
-// on the Fixes and extras tab says whether every file is still there, and puts the ones that aren't back.
+// on the Fixes tab says whether every file is still there, and puts the ones that aren't back.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -80,7 +80,7 @@ static partial class Game
         BackedUp.Clear();
         string source = MasterServerSource() ?? throw new FileNotFoundException("the patch's files are missing from the game folder's Options folder.");
         if (DataField42OwnsExe())
-            throw new InvalidOperationException("DataField42 has patched BF1942.exe. Remove DataField42 on the Programs tab first.");
+            throw new InvalidOperationException("DataField42 has patched BF1942.exe. Remove DataField42 on the Programs/Extras tab first.");
         Log("Reinstalling the master server patch from " + source);
         foreach (string f in MasterServerMissing(source))
         {
