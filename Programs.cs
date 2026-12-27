@@ -654,15 +654,21 @@ static partial class Game
     {
         string exe = G("BF1942.exe");
         byte[] data = File.ReadAllBytes(exe);
-        foreach (var (offset, patched, _) in DataField42Patch)
-        {
-            byte[] bytes = Convert.FromHexString(patched);
-            if (offset + bytes.Length > data.Length || !data.AsSpan(offset, bytes.Length).SequenceEqual(bytes)) return false;
-        }
-        foreach (var (offset, _, original) in DataField42Patch)
-            Convert.FromHexString(original).CopyTo(data, offset);
+        if (!SwapDataField42Patch(data, add: false)) return false;
         File.SetAttributes(exe, FileAttributes.Normal);
         File.WriteAllBytes(exe, data);
+        return true;
+    }
+
+    // Puts DataField42's bytes in a BF1942.exe in memory (add), or the game's own back. False, with nothing changed,
+    // when it doesn't have all of the bytes they replace.
+    static bool SwapDataField42Patch(byte[] data, bool add)
+    {
+        var swaps = DataField42Patch.Select(p => (p.Offset, From: Convert.FromHexString(add ? p.Original : p.Patched),
+                                                  To: Convert.FromHexString(add ? p.Patched : p.Original))).ToArray();
+        foreach (var (offset, from, _) in swaps)
+            if (offset + from.Length > data.Length || !data.AsSpan(offset, from.Length).SequenceEqual(from)) return false;
+        foreach (var (offset, _, to) in swaps) to.CopyTo(data, offset);
         return true;
     }
 

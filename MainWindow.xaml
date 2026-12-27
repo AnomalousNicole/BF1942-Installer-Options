@@ -132,7 +132,7 @@
         <ScrollViewer x:Name="Scroller" Grid.Row="1" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
             <!-- One page per tab, in the same place; the window is sized for the taller one (MainWindow.xaml.cs) -->
             <Grid x:Name="Pages">
-            <!-- Its cards, except DirectPlay's, are turned off (MainWindow.xaml.cs, folderCards) while the game folder is read
+            <!-- Its cards, except DirectPlay's and the master server patch's, are turned off (MainWindow.xaml.cs, folderCards) while the game folder is read
                  or changed, or has nothing to switch -->
             <ContentControl x:Name="Options" IsTabStop="False" HorizontalContentAlignment="Stretch" VerticalAlignment="Top">
                 <Grid x:Name="Columns" ColumnSpacing="16" VerticalAlignment="Top">
@@ -141,7 +141,7 @@
                         <ColumnDefinition />
                     </Grid.ColumnDefinitions>
 
-                    <!-- Two columns: graphics fix, game fixes, CD key | player name, extras, display -->
+                    <!-- Two columns: graphics fix, game fixes, CD key, master server patch | player name, extras, display -->
                     <Grid x:Name="LeftColumn" RowSpacing="16">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
@@ -208,18 +208,19 @@
 
                         <!-- CD key: only offered when none is registered -->
                         <Border x:Name="SerialCard" Grid.Row="2" Style="{StaticResource Card}">
-                            <Grid RowSpacing="6">
+                            <Grid ColumnSpacing="16" VerticalAlignment="Top">
                                 <Grid.RowDefinitions>
                                     <RowDefinition Height="Auto" />
-                                    <RowDefinition />
+                                    <RowDefinition Height="Auto" />
                                 </Grid.RowDefinitions>
-                                <StackPanel Spacing="4">
-                                    <TextBlock Text="CD KEY" Style="{StaticResource CardTitle}" />
+                                <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                <TextBlock Text="CD KEY" Style="{StaticResource CardTitle}" />
+                                <StackPanel Grid.Row="1" VerticalAlignment="Center">
                                     <TextBlock x:Name="SerialNow" Style="{StaticResource Setting}" />
                                     <TextBlock x:Name="SerialHint" Style="{StaticResource Hint}" />
                                 </StackPanel>
-                                <Button x:Name="GenerateSerial" Grid.Row="1" Content="Generate a CD key" Click="GenerateSerial_Click"
-                                        HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="0,4,0,0" />
+                                <Button x:Name="GenerateSerial" Grid.Row="1" Grid.Column="1" Content="Generate" AutomationProperties.Name="Generate a CD key"
+                                        VerticalAlignment="Center" Click="GenerateSerial_Click" />
                             </Grid>
                         </Border>
                     </Grid>
@@ -312,6 +313,23 @@
 
                     <!-- Three columns only (MainWindow.xaml.cs) -->
                     <Grid x:Name="ThirdColumn" Grid.Column="2" RowSpacing="16" Visibility="Collapsed">
+                        <!-- Reinstall acts at once, and is only enabled while a file of the patch is missing or different
+                             (MasterServerPatch.cs). SetColumns puts the card below the CD key. -->
+                        <Border x:Name="MasterServerCard" Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock Text="MASTER SERVER PATCH" Style="{StaticResource CardTitle}" />
+                                <Grid ColumnSpacing="16">
+                                    <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock x:Name="MasterServerNow" Text="Checking..." Style="{StaticResource Setting}" />
+                                        <TextBlock Style="{StaticResource Hint}" Text="Fills the game's online server list." />
+                                    </StackPanel>
+                                    <Button x:Name="MasterServerReinstall" Grid.Column="1" Content="Reinstall" IsEnabled="False"
+                                            AutomationProperties.Name="Reinstall the master server patch"
+                                            Style="{StaticResource AccentButtonStyle}" Click="MasterServerReinstall_Click" />
+                                </Grid>
+                            </StackPanel>
+                        </Border>
                         <!-- Below the display card in any number of columns (SetColumns). Turn on is only enabled while DirectPlay is off -->
                         <Border x:Name="DirectPlayCard" Style="{StaticResource Card}">
                             <StackPanel>

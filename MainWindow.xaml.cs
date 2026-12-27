@@ -35,10 +35,13 @@ public sealed partial class MainWindow : Window
     readonly Border[] programCards;
     readonly Dictionary<string, (TextBlock Title, TextBlock Status, Button Install, Button Remove)> programControls = new();
     bool checkingPrograms;   // what is installed is being read
-    // The cards that need the game folder (all but DirectPlay's, a part of Windows). Each one's content is in a
+    // The cards that need the game folder (all but DirectPlay's, a part of Windows, and the master server patch's, which
+    // can put a missing BF1942.exe back). Each one's content is in a
     // ContentControl, as a Border or a panel can't be turned off.
     readonly (Border Card, ContentControl Content)[] folderCards;
     bool folderReady;        // those cards are on
+    bool masterServerCanReinstall;   // a file of the master server patch is missing or different
+    int masterServerCheck;   // counts the checks, so one that finishes after another folder was opened is dropped
     bool directPlayCanTurnOn;   // DirectPlay is off (or its state could not be read)
     const string FixesSubtitle = "Turn the fixes and extras on or off. Nothing changes until you click Apply. Close the game first.";
     const string ProgramsSubtitle = "The programs and Windows components the installer adds. Each button acts at once. Close the game first.";
@@ -234,6 +237,7 @@ public sealed partial class MainWindow : Window
         foreach (var (card, _) in folderCards) card.Opacity = PlusColumns.Opacity;
         // DataField42 and PunkBuster go in this game folder
         _ = RefreshProgramsAsync();
+        _ = RefreshMasterServerAsync();
         if (Game.Installed)
         {
             await ReloadAsync();
@@ -242,7 +246,9 @@ public sealed partial class MainWindow : Window
         current = null;
         UpdateControls();
         if (!Game.Standalone)
-            Show(InfoBarSeverity.Error, !Game.GameFound
+            Show(InfoBarSeverity.Error, !Game.GameFound && Game.LibraryFound
+                ? "BF1942.exe is missing from " + Game.Dir + ". Click Reinstall under Master server patch to put it back, or click Browse and pick the Battlefield 1942 folder. If an antivirus removed it, add an exclusion for the game folder first."
+                : !Game.GameFound
                 ? "BF1942.exe is missing from " + Game.Dir + ". If an antivirus removed it, restore it there, or click Browse and pick the Battlefield 1942 folder."
                 : "The fixes this installer keeps in the game folder are not in " + Game.Dir + ". Click Browse and pick the folder you installed Battlefield 1942 in with this installer, or run the installer again.");
         else if (!Game.GameFound)
@@ -588,9 +594,9 @@ public sealed partial class MainWindow : Window
         columns = n;
         Border[][] layout = n switch
         {
-            1 => new[] { new[] { GraphicsCard, FixesCard, SerialCard, PlayerCard, ExtrasCard, DisplayCard, DirectPlayCard } },
-            2 => new[] { new[] { GraphicsCard, FixesCard, SerialCard }, new[] { PlayerCard, ExtrasCard, DisplayCard, DirectPlayCard } },
-            _ => new[] { new[] { GraphicsCard, FixesCard }, new[] { PlayerCard, SerialCard, ExtrasCard }, new[] { DisplayCard, DirectPlayCard } },
+            1 => new[] { new[] { GraphicsCard, FixesCard, SerialCard, MasterServerCard, PlayerCard, ExtrasCard, DisplayCard, DirectPlayCard } },
+            2 => new[] { new[] { GraphicsCard, FixesCard, SerialCard, MasterServerCard }, new[] { PlayerCard, ExtrasCard, DisplayCard, DirectPlayCard } },
+            _ => new[] { new[] { GraphicsCard, FixesCard }, new[] { PlayerCard, SerialCard, MasterServerCard, ExtrasCard }, new[] { DisplayCard, DirectPlayCard } },
         };
         Arrange(Columns, new[] { LeftColumn, RightColumn, ThirdColumn }, layout);
         // BF42++'s cards: HUD, chat and console, 3D map markers | controls, performance, graphics and files
@@ -635,8 +641,8 @@ public sealed partial class MainWindow : Window
                 grids[c].Children.Add(card);
             }
             int last = grids[c].RowDefinitions.Count - 1;
-            // The display card above the DirectPlay card stretches instead of it
-            while (last > 0 && (grids[c].Children[last] == DirectPlayCard || ((Border)grids[c].Children[last]).Visibility == Visibility.Collapsed)) last--;
+            // The card above the DirectPlay or master server patch card stretches instead of it
+            while (last > 0 && (grids[c].Children[last] == DirectPlayCard || grids[c].Children[last] == MasterServerCard || ((Border)grids[c].Children[last]).Visibility == Visibility.Collapsed)) last--;
             grids[c].RowDefinitions[last].Height = new GridLength(1, GridUnitType.Star);
         }
     }
@@ -647,7 +653,7 @@ public sealed partial class MainWindow : Window
         bool shared = !serial && Game.HasPublicSerial();
         SerialNow.Text = serial ? "A valid CD key is registered." : shared ? "The CD key is a public one, shared online." : "No valid CD key was found.";
         SerialHint.Text = serial
-            ? "Nothing to do. Battlefield 1942 uses the key that is already there."
+            ? "Nothing to do: the game uses it."
             : shared ? "Servers often ban those, and BF42++ swaps it every launch. Generate a random key."
             : "Battlefield 1942 needs one to play online. Generate a random key.";
         GenerateSerial.IsEnabled = !serial;
@@ -732,7 +738,7 @@ public sealed partial class MainWindow : Window
         bool same = name == current.PlayerName && profile == current.Profile;
         UseName.IsEnabled = error == null && !same;
         PlayerHint.Text = same || name == "" && current.PlayerName == ""
-            ? "The name other players see. The game starts with the profile " + current.Profile + "."
+            ? "The name other players see. Profile: " + current.Profile + "."
             : error ?? (Game.ProfileExists(profile)
                 ? "Sets this name in the profile " + profile + ", and the game starts with that profile."
                 : "Creates the profile " + profile + " (a copy of " + current.Profile + ") with this name, and the game starts with it.");
@@ -978,6 +984,60 @@ public sealed partial class MainWindow : Window
         }
         SetBusy(false);
         await RefreshProgramsAsync();
+        // DataField42 changes BF1942.exe, which is part of the master server patch
+        if (p.Id == "datafield42") await RefreshMasterServerAsync();
+    }
+
+    // Whether every file of the master server patch is in the game folder, on its card
+    async Task RefreshMasterServerAsync()
+    {
+        int check = ++masterServerCheck;
+        PatchState s;
+        try { s = await Task.Run(Game.CheckMasterServerPatch); }
+        catch (Exception ex)
+        {
+            Game.Log("Checking the master server patch failed: " + ex.Message);
+            s = new PatchState(false, "Could not be checked.", false);
+        }
+        if (check != masterServerCheck) return;
+        MasterServerNow.Text = s.Text;
+        masterServerCanReinstall = s.CanReinstall;
+        UpdateControls();
+    }
+
+    async void MasterServerReinstall_Click(object sender, RoutedEventArgs e)
+    {
+        if (busy || reading || picking || !GameClosed(thisFolderOnly: true)) return;
+        SetBusy(true);
+        try
+        {
+            await Task.Run(Game.ReinstallMasterServerPatch);
+            // BF1942.exe was missing: the rest of the page can be read now. Otherwise the switches keep what the player
+            // picked and hasn't applied yet.
+            bool offer = false;
+            if (current == null)
+            {
+                Status.IsOpen = false;
+                offer = await OpenFolderAsync();
+            }
+            // Not over the offer of newer releases, or the reason the folder still can't be read
+            if (!offer && current != null)
+            {
+                Show(InfoBarSeverity.Success, "The master server patch is installed." +
+                     (Game.BackedUp.Count == 0 ? "" : " The files it replaced are kept in Options\\Backup."));
+                AddUpdateButton();
+            }
+        }
+        catch (Exception ex)
+        {
+            Game.Log("Reinstalling the master server patch failed: " + ex);
+            closeWhenDone = false;
+            Show(InfoBarSeverity.Error, "The master server patch could not be installed: " + ex.Message +
+                 " If an antivirus blocked it, add an exclusion for the game folder and try again." +
+                 (Game.Standalone ? "" : " Running the installer again also puts it back."));
+        }
+        await RefreshMasterServerAsync();
+        SetBusy(false);
     }
 
     void Tabs_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
@@ -1052,6 +1112,7 @@ public sealed partial class MainWindow : Window
         folderReady = PlusOptions.IsEnabled = Game.Installed && current != null && !reading && !busy;
         foreach (var (_, content) in folderCards) content.IsEnabled = folderReady;
         ProgramOptions.IsEnabled = !reading && !busy && !picking && !checkingPrograms;
+        MasterServerReinstall.IsEnabled = masterServerCanReinstall && !reading && !busy && !picking;
         DirectPlayOn.IsEnabled = directPlayCanTurnOn && ProgramOptions.IsEnabled;   // only while DirectPlay is off
         PlayButton.IsEnabled = JoinButton.IsEnabled = Game.Installed && !busy;
         BrowseButton.IsEnabled = !busy && !reading && !picking;
