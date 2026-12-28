@@ -6,9 +6,9 @@ This repository is the app's source. BF1942-Installer includes it as a git submo
 
 It also works **on its own**, with Battlefield 1942 folders that BF1942-Installer did not install: `build.ps1 -Standalone` in BF1942-Installer builds `BF1942-Options-Standalone.zip`, the app with every fix and extra it switches and the separate programs' installers for the **Programs/Extras** tab, which installs and removes them in any game folder. See [On its own](#on-its-own).
 
-![Battlefield 1942 Options, Fixes tab: the graphics fix, game fixes, master server patch, display options and DirectPlay, with Play, Open game folder and the troubleshooting guide on the left](docs/screenshot.png)
+![Battlefield 1942 Options, Fixes tab: the graphics fix, game fixes, master server patch, display options and DirectPlay, with Play, Open game folder and the two guides on the left](docs/screenshot.png)
 
-![The BF42++ Settings tab: HUD, chat and console, 3D map markers, controls, performance, and graphics and files, with the explanation of Smoother gameplay showing](docs/screenshot-bf42pp.png)
+![The BF42++ Settings tab: HUD, chat and console, 3D map markers, controls, performance, and graphics and files](docs/screenshot-bf42pp.png)
 
 ![The Programs/Extras tab: the player name, CD key and extras, then the DirectX runtime, Battlefield Rich Presence, the Visual C++ Redistributable, DataField42 and PunkBuster, each with what is installed now and its buttons](docs/screenshot-programs-installed.png)
 
@@ -64,7 +64,7 @@ The left side has **Play**, **Join** (when the installer has a server shortcut),
 
 `.\build.ps1 -Standalone` in BF1942-Installer writes `output\BF1942-Options-Standalone.zip`: the app, with an `options.json` that uses a state key of its own (`SOFTWARE\BF1942 Options`), and the library Setup would keep in the game folder in `Library` next to the exe. The app counts as standalone when `Library\BF42++` is there.
 
-![A standalone copy opened on a game folder without a library: everything but DirectPlay is greyed out and the message at the bottom offers Set up](docs/screenshot-setup.png)
+![A standalone copy opened on a game folder without a library: the fixes are greyed out and the message at the bottom offers Set up](docs/screenshot-setup.png)
 
 1. Players extract the zip anywhere and run `BF1942 Options.exe`. It opens the folder from the game's registry entry or the one it was extracted in, or they click **Browse...**.
 2. In a folder without an `Options` library, **Set up** copies `Library` to `Options` in the game folder. `Options\Originals` gets the folder's own `menu.rfa` and `Battle_of_Britain.rfa`, unless they are the modified ones already (then the library's originals are used, when the build had a game folder). The game itself doesn't change.
