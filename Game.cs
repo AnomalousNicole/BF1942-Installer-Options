@@ -497,6 +497,8 @@ static partial class Game
             // bf42++.ini stays when BF42++ is turned off, with the player's settings, and so does alsoft.ini
             if (!to.Audio) Remove("dsoal-aldrv.dll");
         }
+        // Also on an Apply that changes something else, so settings left that way are mended
+        if (!to.Audio) TurnOffSoundHardware();
 
         if (to.Font != from.Font && to.Font >= 0)
             Copy(@"Fonts\" + FontNames[to.Font] + @"\Font.rfa", FontRfa);
@@ -696,6 +698,22 @@ static partial class Game
         if (!File.Exists(path)) return;
         File.Delete(path);
         Log("Shortcut removed: " + path);
+    }
+
+    // Without 3D audio the game must not ask for hardware sound buffers: Windows has had none since Vista, and only
+    // DSOAL gives the game some. Like Setup's TurnOffSoundHardwareInDir: game.setHardware 1 (the game's Hardware
+    // acceleration option) becomes 0 in every Sound*.con in Settings and its profiles. With 3D audio on nothing
+    // changes, so the player's own choice stays.
+    static void TurnOffSoundHardware()
+    {
+        string dir = G(SettingsDir);
+        if (!Directory.Exists(dir)) return;
+        foreach (string f in Directory.GetFiles(dir, "Sound*.con", SearchOption.AllDirectories))
+        {
+            if (ConValue(f, "game.setHardware") != "1") continue;
+            SetConLine(f, "game.setHardware ", "game.setHardware 0");
+            Log("game.setHardware 0 in " + f + " (3D audio is off)");
+        }
     }
 
     // ---- Player name (the same as Setup's "Set your player name") ----
