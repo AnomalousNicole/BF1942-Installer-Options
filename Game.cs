@@ -753,8 +753,48 @@ static partial class Game
         return null;
     }
 
+    // A profile needs every file the game runs from it: Settings\Default's .con files run Profiles\<name>\Sound.con,
+    // SinglePlayerSettings.con, Controls\... and the rest. The game only fills in the profiles Custom and Default
+    // itself, on its first start, from Profiles\Default and the templates in Settings\Default. A profile without them
+    // gets a Sound.con with made-up values (thousands of millions of channels) and no SinglePlayerSettings.con, and the
+    // game crashes when a map has loaded. Like Setup's CompleteProfile: a missing file comes from Profiles\Default, else
+    // from the game's template, and a profile without SinglePlayerSettings.con (made by an older Setup or app) also gets
+    // a new Sound.con.
+    static readonly (string File, string Template)[] ProfileFiles =
+    {
+        ("SinglePlayerSettings.con", "SinglePlayerSettings.con"),
+        ("Sound.con", "SoundHigh.con"),
+        ("GeneralOptions.con", "GeneralOptionsHigh.con"),
+        ("Video.con", "VideoHigh.con"),
+        ("VideoCustom.con", "VideoCustom.con"),
+        (@"Controls\Common.con", @"Controls\Common.con"),
+        (@"Controls\Infantry.con", @"Controls\Infantry.con"),
+        (@"Controls\Land.con", @"Controls\Land.con"),
+        (@"Controls\Air.con", @"Controls\Air.con"),
+    };
+
+    static void CompleteProfile(string profile)
+    {
+        string settings = G(SettingsDir), dir = Path.Combine(settings, "Profiles", profile);
+        if (!Directory.Exists(dir)) return;
+        bool broken = !File.Exists(Path.Combine(dir, "SinglePlayerSettings.con"));
+        if (broken) Log("The profile " + profile + " is incomplete - adding the files it is missing");
+        foreach (var (file, template) in ProfileFiles)
+        {
+            string dest = Path.Combine(dir, file);
+            if (File.Exists(dest) && !(broken && file == "Sound.con")) continue;
+            string source = Path.Combine(settings, "Profiles", "Default", file);
+            if (!File.Exists(source)) source = Path.Combine(settings, "Default", template);
+            if (!File.Exists(source)) continue;
+            Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
+            File.Copy(source, dest, true);
+            Log("Profile file " + dest + " from " + source);
+        }
+    }
+
     // Copies the profile the game starts with to Profiles\<name> (a profile with that name that is already there is
-    // kept as it is), sets the player name in it and makes it the one the game starts with. Returns the profile.
+    // kept as it is, apart from the files it is missing), sets the player name in it and makes it the one the game
+    // starts with. Returns the profile.
     public static string SetPlayerName(string name)
     {
         name = name.Trim();
@@ -763,9 +803,12 @@ static partial class Game
         string newDir = Path.Combine(settings, "Profiles", newProfile);
         if (!Directory.Exists(newDir))
         {
-            Log("Creating the profile " + newProfile + " from " + oldProfile);
-            CopyDir(Path.Combine(settings, "Profiles", oldProfile), newDir);
+            // Before the game's first start there is no Custom yet: the copy is of Profiles\Default
+            string source = ProfileExists(oldProfile) ? oldProfile : "Default";
+            Log("Creating the profile " + newProfile + " from " + source);
+            CopyDir(Path.Combine(settings, "Profiles", source), newDir);
         }
+        CompleteProfile(newProfile);
         string options = Path.Combine(newDir, "GeneralOptions.con");
         string line = "game.setPlayerName \"" + name + "\"";
         if (ConValue(options, "game.setPlayerName") != "") SetConLine(options, "game.setPlayerName", line);
